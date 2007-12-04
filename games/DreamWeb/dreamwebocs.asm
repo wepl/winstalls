@@ -2,9 +2,10 @@
 ;  :Modul.	dreamwebocs.asm
 ;  :Contents.	DreamWeb by Empire
 ;  :Author.	Wepl
-;  :Version.	$Id: kick13.asm 1.13 2006/05/07 19:01:54 wepl Exp wepl $
+;  :Version.	$Id: dreamwebocs.asm 1.1 2007/11/07 20:09:06 wepl Exp wepl $
 ;  :History.	07.11.07 recreated from Dr.Zarkovs install (resourced)
 ;			 obsolete stuff removed, full caches now
+;			 more fastmem for iocache, streplay fixed
 ;  :Requires.	kick13.s
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -31,7 +32,7 @@
 ;============================================================================
 
 CHIPMEMSIZE	= $80000
-FASTMEMSIZE	= $80000
+FASTMEMSIZE	= $a0000
 NUMDRIVES	= 1
 WPDRIVES	= %0000
 
@@ -48,8 +49,8 @@ DOSASSIGN
 ;FONTHEIGHT     = 8
 HDINIT
 HRTMON
-IOCACHE		= 20000
-;MEMFREE	= $200
+IOCACHE		= 50000
+MEMFREE	= $100
 ;NEEDFPU
 POINTERTICKS   = 1
 SETPATCH
@@ -154,8 +155,11 @@ _bootdos	lea	(_saveregs,pc),a0
 		jsr	(resload_CRC16,a2)
 		add.l	d3,a7
 		
+		pea	_pl_program_en
 		cmp.w	#$3bf9,d0		;en
 		beq	.versionok
+		addq.l	#4,a7
+		pea	_pl_program_de
 		cmp.w	#$d8b1,d0		;de
 		beq	.versionok
 		pea	TDREASON_WRONGVER
@@ -170,7 +174,7 @@ _bootdos	lea	(_saveregs,pc),a0
 		beq	.program_err
 
 	;patch
-		lea	(_pl_program,pc),a0
+		move.l	(a7)+,a0
 		move.l	d7,a1
 		jsr	(resload_PatchSeg,a2)
 
@@ -218,46 +222,36 @@ QUIT_AFTER_PROGRAM_EXIT=1
 ; D1 = BPTR  segment
 ; A0 = CPTR  arg string
 
-.call		lea	(_callregs,pc),a1
-		movem.l	d2-d7/a2-a6,(a1)
-		move.l	(a7)+,(11*4,a1)
-		move.l	d0,d4
-		lsl.l	#2,d1
-		move.l	d1,a3
-		move.l	a0,a4
-	;create longword aligend copy of args
-		lea	(_callargs,pc),a1
-		move.l	a1,d2
-.callca		move.b	(a0)+,(a1)+
-		subq.w	#1,d0
-		bne	.callca
-	;set args
-		move.l	(_dosbase,pc),a6
-		jsr	(_LVOInput,a6)
-		lsl.l	#2,d0		;BPTR -> APTR
-		move.l	d0,a0
-		lsr.l	#2,d2		;APTR -> BPTR
-		move.l	d2,(fh_Buf,a0)
-		clr.l	(fh_Pos,a0)
-		move.l	d4,(fh_End,a0)
-	;call
-		move.l	d4,d0
-		move.l	a4,a0
-		movem.l	(_saveregs,pc),d1-d3/d5-d7/a1-a2/a4-a6
-		jsr	(4,a3)
-	;return
-		movem.l	(_callregs,pc),d2-d7/a2-a6
-		move.l	(_callrts,pc),a0
-		jmp	(a0)
-
-	IFD SIMPLE_CALL
 .call		lsl.l	#2,d1
 		move.l	d1,a3
 		jmp	(4,a3)
-	ENDC
 
-_pl_program	PL_START
+_pl_program_en	PL_START
+		PL_PS	$11770,_dbf
+		PL_PS	$11786,_dbf
+		PL_P	$11d7e,_intack
 		PL_END
+
+_pl_program_de	PL_START
+		PL_PS	$1180c,_dbf
+		PL_PS	$11822,_dbf
+		PL_P	$11e1a,_intack
+		PL_END
+
+_intack		tst.w	(intreqr,a6)
+		move.l	(a7)+,a6
+		move.l	(a7)+,a0
+		rte
+
+_dbf		moveq	#$12c/$28,d0
+		move.l	d1,-(a7)
+.loop		move.b	$dff006,d1
+.wait		cmp.b	$dff006,d1
+		beq	.wait
+		dbf	d0,.loop
+		move.l	(a7)+,d1
+		addq.l	#2,(a7)
+		rts
 
 _disk1		dc.b	"1",0		;for Assign
 _disk2		dc.b	"2",0		;for Assign
@@ -268,13 +262,9 @@ _args		dc.b	10		;must be LF terminated
 _args_end
 	EVEN
 
-	CNOP 0,4
 _saveregs	ds.l	11
 _saverts	dc.l	0
 _dosbase	dc.l	0
-_callregs	ds.l	11
-_callrts	dc.l	0
-_callargs	ds.b	208
 
 	ENDC
 
