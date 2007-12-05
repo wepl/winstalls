@@ -2,10 +2,13 @@
 ;  :Modul.	dreamwebocs.asm
 ;  :Contents.	DreamWeb by Empire
 ;  :Author.	Wepl
-;  :Version.	$Id: dreamwebocs.asm 1.1 2007/11/07 20:09:06 wepl Exp wepl $
+;  :Version.	$Id: dreamwebocs.asm 1.2 2007/12/04 20:40:53 user Exp user $
 ;  :History.	07.11.07 recreated from Dr.Zarkovs install (resourced)
 ;			 obsolete stuff removed, full caches now
 ;			 more fastmem for iocache, streplay fixed
+;		04.12.07 intack fixed
+;			 audvol fixed
+;			 blitwait patched
 ;  :Requires.	kick13.s
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -188,6 +191,8 @@ _bootdos	lea	(_saveregs,pc),a0
 		add.w	#12,a7
 	ENDC
 
+		bsr	_bw			;snoop fix
+
 	;call
 		move.l	d7,d1
 		moveq	#_args_end-_args,d0
@@ -227,16 +232,26 @@ QUIT_AFTER_PROGRAM_EXIT=1
 		jmp	(4,a3)
 
 _pl_program_en	PL_START
+		PL_P	$733c,_bw
 		PL_PS	$11770,_dbf
 		PL_PS	$11786,_dbf
+		PL_W	$11a32,9		;aud0vol.b
 		PL_P	$11d7e,_intack
+		PL_W	$121d0,$1fe		;dont access fmode in clist
 		PL_END
 
 _pl_program_de	PL_START
+		PL_P	$73cc,_bw
 		PL_PS	$1180c,_dbf
 		PL_PS	$11822,_dbf
+		PL_W	$11ace,9		;aud0vol.b
 		PL_P	$11e1a,_intack
+		PL_W	$1226c,$1fe		;dont access fmode in clist
 		PL_END
+
+_bw		lea	_custom,a6
+		BLITWAIT a6
+		rts
 
 _intack		tst.w	(intreqr,a6)
 		move.l	(a7)+,a6
