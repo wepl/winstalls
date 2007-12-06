@@ -3,11 +3,14 @@
 ;  :Contents.	DreamWeb by Empire
 ;  :Author.	Wepl
 ;  :Original.
-;  :Version.	$Id: kick31.asm 1.9 2006/05/07 19:01:59 wepl Exp wepl $
+;  :Version.	$Id: dreamwebaga.asm 1.1 2007/12/04 20:40:33 user Exp $
 ;  :History.	07.11.07 recreated from Dr.Zarkovs install (resourced)
 ;			 obsolete stuff removed, full caches now
 ;			 more fastmem for iocache
 ;		28.11.07 int init fixed
+;		04.12.07 intack fixed
+;			 audvol fixed
+;			 blitwait patched
 ;  :Requires.	kick31.s
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -33,8 +36,8 @@
 
 ;============================================================================
 
-CHIPMEMSIZE	= $200000
-FASTMEMSIZE	= $100000
+CHIPMEMSIZE	= $110000	;de 101258
+FASTMEMSIZE	= $70000	;de  6ea98
 NUMDRIVES	= 1
 WPDRIVES	= %0000
 
@@ -56,12 +59,12 @@ INITAGA
 ;INIT_GADTOOLS
 ;INIT_LOWLEVEL
 ;INIT_MATHFFP
-IOCACHE		= 50000
+IOCACHE		= 57500
 ;JOYPADEMU
-MEMFREE	= $100
+;MEMFREE	= $100
 ;NEEDFPU
 ;NO68020
-POINTERTICKS	= 1
+;POINTERTICKS	= 1
 ;PROMOTE_DISPLAY
 ;STACKSIZE	= 6000
 ;TRDCHANGEDISK
@@ -150,8 +153,11 @@ _bootdos	move.l	(_resload,pc),a2	;A2 = resload
 		jsr	(resload_CRC16,a2)
 		add.l	d3,a7
 		
+		pea	_pl_program_en
 		cmp.w	#$bd35,d0		;en
 		beq	.versionok
+		addq.l	#4,a7
+		pea	_pl_program_de
 		cmp.w	#$40bf,d0		;de
 		beq	.versionok
 		pea	TDREASON_WRONGVER
@@ -166,7 +172,7 @@ _bootdos	move.l	(_resload,pc),a2	;A2 = resload
 		beq	.program_err
 
 	;patch
-		lea	(_pl_program,pc),a0
+		move.l	(a7)+,a0
 		move.l	d7,a1
 		jsr	(resload_PatchSeg,a2)
 
@@ -210,7 +216,7 @@ QUIT_AFTER_PROGRAM_EXIT=1
 		pea	TDREASON_DOSREAD
 		jmp	(resload_Abort,a2)
 
-_pl_program	PL_START
+_pl_program_en	PL_START
 		;PL_BKPT	$8a		;before intro
 		PL_PS	$6da6,_bs1
 		PL_S	$11ca2,6		;skip dma off
@@ -218,56 +224,27 @@ _pl_program	PL_START
 		PL_PS	$1179c,_dbf
 		PL_PS	$117b2,_dbf
 		PL_W	$11a5e,9		;aud0vol.b
-		;PL_P	$11a5e,.4
-		;PL_BKPT	$11cb4			;init clist
-		;PL_PS	$11cba,.1
-		;PL_BKPT	$11f5e			;int_coper
+		;PL_BKPT	$11cb4		;init clist
+		;PL_BKPT	$11f5e		;int_coper
 		PL_P	$11daa,_intack
 		PL_S	$11f78,6
 		PL_END
 
-.4	cmp.l	#$dff0a0,a5
-	beq	.3
-	illegal
-.3	move.b	d5,(9,a5)
-	rts
+_pl_program_de	PL_START
+		;PL_BKPT	$96		;before intro
+		PL_PS	$6fa0,_bs1
+		PL_S	$11dec,6		;skip dma off
+		PL_PS	$11e6a,_intfix
+		PL_PS	$118e6,_dbf
+		PL_PS	$118fc,_dbf
+		PL_W	$11ba8,9		;aud0vol.b
+		;PL_BKPT	$11dfe		;init clist
+		;PL_BKPT	$120a8		;int_coper
+		PL_P	$11ef4,_intack
+		PL_S	$120c2,6
+		PL_END
 
-
-.1	movem.l	d0-a6,-(a7)
-	move.l	a5,a3
-.2	move.l	(a4),(a5)+
-	cmp.l	#-2,(a4)+
-	bne	.2
-	move.l	_resload,a2
-	move.l	a3,a0
-	moveq	#2,d0
-	jsr	(resload_ProtectWrite,a2)
-	lea	(4,a3),a0
-	moveq	#2,d0
-	jsr	(resload_ProtectWrite,a2)
-	lea	(8,a3),a0
-	moveq	#2,d0
-	jsr	(resload_ProtectWrite,a2)
-	lea	(12,a3),a0
-	moveq	#2,d0
-	jsr	(resload_ProtectWrite,a2)
-	lea	(16,a3),a0
-	moveq	#2,d0
-	jsr	(resload_ProtectWrite,a2)
-	lea	(20,a3),a0
-	moveq	#2,d0
-	jsr	(resload_ProtectWrite,a2)
-	lea	(24,a3),a0
-	moveq	#2,d0
-	jsr	(resload_ProtectWrite,a2)
-	lea	(28,a3),a0
-	moveq	#2,d0
-	jsr	(resload_ProtectWrite,a2)
-	movem.l	(a7)+,_MOVEMREGS
-	add.l	#6,(a7)
-	rts
-
-	;calls blit routine with witdh/height=0
+	;calls blit routine with witdh/height=0 which trashes memory
 _bs1		and.l	#$ffff,d0		;original
 		tst.w	d2
 		beq	.i
@@ -282,6 +259,7 @@ _intack		tst.w	(intreqr,a6)
 		move.l	(a7)+,a0
 		rte
 
+	;does not a1 correctly before calling AddIntServer
 _intfix		move.l	a3,(IS_CODE,a2)		;original
 		moveq	#INTB_COPER,d0		;original
 		move.l	a2,a1
