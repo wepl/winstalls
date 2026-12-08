@@ -58,3 +58,17 @@ https://github.com/necronomfive/AmiGUS-pub
   https://www.vlsi.fi/en/support/software/vs10xxpatches.html
 - the trace file (option Trace) shows card type, hardware and firmware
   revision and the result of the codec initialization
+
+ZZ9000AX driver (zz9000.s)
+-------------------------
+
+https://github.com/BlitterStudio/zz9000-drivers/tree/master/whdload-audio
+
+- requires a Zorro III ZZ9000 with ZZ9000AX and INT2 mode; Zorro II and
+  INT6 are not supported
+- requires zz9k.library 2.44 or later and firmware that supports paused
+  source-rate audio fabric leases
+- plays 44.1 kHz PCM WAV (8 or 16 bit, mono or stereo)
+- with codec-ring firmware, plays FLAC, MP3 and Ogg Vorbis on the card;
+  the track extension search order is FLAC, WAV, MP3, then Ogg Vorbis
+- AmiGUS is probed first if both cards are installed

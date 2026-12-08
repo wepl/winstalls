@@ -104,6 +104,7 @@ _trc_nohw	dc.b	"audio: no supported hardware found",0
 ; table of supported hardware, probed in this order
 
 _drivers	dc.l	amigus_driver
+		dc.l	zz9000_driver
 		dc.l	0
 
 ;============================================================================
@@ -165,6 +166,7 @@ _trace		move.l	(_base+waud_trace,pc),-(a7)
 ; drivers
 
 	INCLUDE	amigus.s
+	INCLUDE	zz9000.s
 
 ;============================================================================
 ; uninitialized variables, must be at the end

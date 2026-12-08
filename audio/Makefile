@@ -11,7 +11,7 @@ PLUGIN=WHDLoad.Audio
 
 all : $(PLUGIN)
 
-$(PLUGIN) : $(PLUGIN).asm amigus.s vs1063a-patches.bin $(INCLUDE)/whdaudio.i $(INCLUDE)/whdload.i
+$(PLUGIN) : $(PLUGIN).asm amigus.s zz9000.s vs1063a-patches.bin $(INCLUDE)/whdaudio.i $(INCLUDE)/whdload.i
 	$(DATE)
 	$(ASM) $(ASMOUT)$@ $<
 
