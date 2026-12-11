@@ -1,0 +1,22 @@
+#version=3
+#sub-dir=data
+#P_MakeImages#3
+      (set #AD_disk "Lale-1")
+      (set #AD_diskname "Lale Savascilari Disk 1")
+      (P_AskDisk)
+      (copyfiles
+        (help @copyfiles-help)
+        (source ("%s:" #AD_disk))
+        (dest #dest)
+        (pattern "~(disk.info)")
+      )
+
+      (set #AD_disk "lale-2")
+      (set #AD_diskname "Lale Savascilari Disk 2")
+      (P_AskDisk)
+      (copyfiles
+        (help @copyfiles-help)
+        (source ("%s:" #AD_disk))
+        (dest #dest)
+        (pattern "~(disk.info)")
+      )
