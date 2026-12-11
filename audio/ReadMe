@@ -17,6 +17,7 @@ Usage:
 
 Build:
 	make		build WHDLoad.Audio (vasm or basm)
+	make diag	build WHDLoad.Audio.diag (ZZ9000AX diagnostics)
 	make clean	remove all generated artefacts
 
 The plugin consists of a single hunk. On init all drivers are probed until the
@@ -60,7 +61,7 @@ https://github.com/necronomfive/AmiGUS-pub
   revision and the result of the codec initialization
 
 ZZ9000AX driver (zz9000.s)
--------------------------
+--------------------------
 
 https://github.com/BlitterStudio/zz9000-drivers/tree/master/whdload-audio
 
@@ -72,17 +73,15 @@ https://github.com/BlitterStudio/zz9000-drivers/tree/master/whdload-audio
 - with codec-ring firmware, plays FLAC, MP3 and Ogg Vorbis on the card;
   the track extension search order is FLAC, WAV, MP3, then Ogg Vorbis
 - AmiGUS is probed first if both cards are installed
-
-ENV:ZZ9K_INT2 selects INT2 whenever it exists, regardless of its contents.
-Remove it from ENV: and ENVARC: to use the int2 setting in ZZ9000.CFG.
-
-If a Zorro III card is found but the setup is incompatible or the firmware
-returns an unusable lease, the plugin reports the cause. If both audio leases
-are busy, WHDLoad runs without music. The Trace option records probe and
-lease details.
-
-For diagnostics, make diag builds WHDLoad.Audio.diag. To use it, install
-it as WHDLoad.Audio. It logs progress to the card's UART. For this build
-only, create ENV:ZZ9K_WA_NORESUME to skip re-enabling the interrupt on
-resume, ENV:ZZ9K_WA_NOIRQ to skip the interrupt handler, or
-ENV:ZZ9K_WA_NOARM to leave the card interrupt disabled.
+- ENV:ZZ9K_INT2 selects INT2 whenever it exists, regardless of its contents,
+  remove it from ENV: and ENVARC: to use the int2 setting in ZZ9000.CFG
+- if a Zorro III card is found but the setup is incompatible or the firmware
+  returns an unusable lease, the plugin reports the cause; if both audio
+  leases are busy, WHDLoad runs without music
+- the trace file (option Trace) shows probe and lease details
+- the diagnostic build (make diag) creates WHDLoad.Audio.diag, install it as
+  WHDLoad.Audio to use it, it logs progress to the card's UART; for this build
+  only these files switch parts of the driver off:
+  ENV:ZZ9K_WA_NORESUME	don't re-enable the interrupt on resume
+  ENV:ZZ9K_WA_NOIRQ	skip the interrupt handler
+  ENV:ZZ9K_WA_NOARM	leave the card interrupt disabled
