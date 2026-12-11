@@ -88,6 +88,7 @@
 ;		19.01.25 on DEBUG and FileLog/S dump all files read via trackdisk.device
 ;		07.11.25 support for ws_MemConfig added
 ;		10.11.26 INIT_CDDEVICE added
+;		10.12.26 ignore gfx.CloseFont(NULL) calls from AMOS
 ;  :Requires.	-
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -284,6 +285,7 @@ kick_patch	PL_START
 		PL_PS	$6d86,gfx_snoop1
 		PL_DATA	$6efe,8				;snoop bug ('and.w #$20,$DFF01E')
 			btst #5,$dff01f
+		PL_PS	$7eae,gfx_CloseFont
 		PL_PS	$80d0,gfx_text
 		PL_PS	$ad5e,gfx_setcoplc
 		PL_S	$ad7a,6				;avoid ChkBltWait problem
@@ -603,6 +605,15 @@ _cbswitch	move.l	(_cbswitch_cop2lc,pc),(_custom+cop2lc)
 gfx_snoop1	move.b	(vhposr,a0),d0
 		move.b	d0,(ciatodlow,a6)
 		rts
+
+	;AMOS calls CloseFont(NULL). Avoid touching the exception vectors
+	;and possibly calling ReplyMsg(NULL), which corrupts ExecBase.
+gfx_CloseFont	move.l	a1,d0
+		beq	.done
+		subq.w	#1,($1e,a1)		;tf_Accessors
+		ble	.resume			;continue at $7eb4
+.done		addq.l	#4,a7			;return to caller
+.resume		rts
 
 	;gfx.Text uses gfx.BltClear to clear temporary buffer
 	;later cpu is used to form output from font data with 'or' to
