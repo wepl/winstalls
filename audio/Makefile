@@ -9,12 +9,21 @@ include ../Maketools
 
 PLUGIN=WHDLoad.Audio
 
+DIAG=$(PLUGIN).diag
+INPUTS=$(PLUGIN).asm amigus.s zz9000.s vs1063a-patches.bin $(INCLUDE)/whdaudio.i $(INCLUDE)/whdload.i
+
+.PHONY: all diag clean
 all : $(PLUGIN)
 
-$(PLUGIN) : $(PLUGIN).asm amigus.s vs1063a-patches.bin $(INCLUDE)/whdaudio.i $(INCLUDE)/whdload.i
+diag : $(DIAG)
+$(DIAG) : DIAGDEF=$(ASMDEF)ZZ9000_DIAG=1
+
+$(PLUGIN) $(DIAG) : $(INPUTS) .date
+	$(ASM) $(DIAGDEF) $(ASMOUT)$@ $<
+
+.date : $(INPUTS)
 	$(DATE)
-	$(ASM) $(ASMOUT)$@ $<
 
 clean :
-	$(RM) $(PLUGIN) .date .depend.*
+	$(RM) $(PLUGIN) $(DIAG) .date .depend.*
 

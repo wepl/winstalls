@@ -17,6 +17,7 @@ Usage:
 
 Build:
 	make		build WHDLoad.Audio (vasm or basm)
+	make diag	build WHDLoad.Audio.diag (ZZ9000AX diagnostics)
 	make clean	remove all generated artefacts
 
 The plugin consists of a single hunk. On init all drivers are probed until the
@@ -58,3 +59,29 @@ https://github.com/necronomfive/AmiGUS-pub
   https://www.vlsi.fi/en/support/software/vs10xxpatches.html
 - the trace file (option Trace) shows card type, hardware and firmware
   revision and the result of the codec initialization
+
+ZZ9000AX driver (zz9000.s)
+--------------------------
+
+https://github.com/BlitterStudio/zz9000-drivers/tree/master/whdload-audio
+
+- requires a Zorro III ZZ9000 with ZZ9000AX and INT2 mode; Zorro II and
+  INT6 are not supported
+- requires zz9k.library 2.44 or later and firmware that supports paused
+  source-rate audio fabric leases
+- plays 44.1 kHz PCM WAV (8 or 16 bit, mono or stereo)
+- with codec-ring firmware, plays FLAC, MP3 and Ogg Vorbis on the card;
+  the track extension search order is FLAC, WAV, MP3, then Ogg Vorbis
+- AmiGUS is probed first if both cards are installed
+- ENV:ZZ9K_INT2 selects INT2 whenever it exists, regardless of its contents,
+  remove it from ENV: and ENVARC: to use the int2 setting in ZZ9000.CFG
+- if a Zorro III card is found but the setup is incompatible or the firmware
+  returns an unusable lease, the plugin reports the cause; if both audio
+  leases are busy, WHDLoad runs without music
+- the trace file (option Trace) shows probe and lease details
+- the diagnostic build (make diag) creates WHDLoad.Audio.diag, install it as
+  WHDLoad.Audio to use it, it logs progress to the card's UART; for this build
+  only these files switch parts of the driver off:
+  ENV:ZZ9K_WA_NORESUME	don't re-enable the interrupt on resume
+  ENV:ZZ9K_WA_NOIRQ	skip the interrupt handler
+  ENV:ZZ9K_WA_NOARM	leave the card interrupt disabled

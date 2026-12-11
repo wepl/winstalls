@@ -7,6 +7,7 @@
 ;  :History.	15.10.26 created, support for AmiGUS (Zorro II)
 ;		18.10.26 AmiGUS driver moved to amigus.s, common variable area _vars,
 ;			 driver functions copied into the header instead of dispatching
+;		11.12.26 V1.1: ZZ9000AX driver added (zz9000.s, by Dimitris Panokostas)
 ;  :Requires.	WHDLoad 21+
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -93,7 +94,7 @@ _base		WAUD_HEADER
 	ENDC
 
 		dc.b	"$VER: "
-_name		dc.b	"WHDLoad.Audio 1.0 "
+_name		dc.b	"WHDLoad.Audio 1.1 "
 	INCBIN	".date"
 		dc.b	0
 _trc_probe	dc.b	"audio: probing for %s",0
@@ -104,6 +105,7 @@ _trc_nohw	dc.b	"audio: no supported hardware found",0
 ; table of supported hardware, probed in this order
 
 _drivers	dc.l	amigus_driver
+		dc.l	zz9000_driver
 		dc.l	0
 
 ;============================================================================
@@ -165,6 +167,7 @@ _trace		move.l	(_base+waud_trace,pc),-(a7)
 ; drivers
 
 	INCLUDE	amigus.s
+	INCLUDE	zz9000.s
 
 ;============================================================================
 ; uninitialized variables, must be at the end
