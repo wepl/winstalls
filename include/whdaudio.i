@@ -3,6 +3,7 @@
 ;  :Contens.	include file for WHDLoad audio plugin interface
 ;  :Author.	Bert Jahn
 ;  :History.	2026-10-15 created
+;		2026-12-13 memory allocated by the plugin must be listed in waud_mem
 ;  :Copyright.	(c) 2026 Bert Jahn, All Rights Reserved
 ;  :Language.	68000 Assembler
 ;  :Translator.	BASM 2.16, ASM-One 1.44, Asm-Pro 1.17, PhxAss 4.38, Devpac 3.18, VASM 1.8h
@@ -34,7 +35,10 @@ WAUD_VERSION	= 1		; current version of the interface
 ; WHDLoad is located
 ; it must consist of exactly one hunk which contains code and all variables,
 ; uninitialized variables should be placed at the end of the hunk (e.g. dx)
-; the plugin must not allocate any memory
+; the plugin should not allocate any memory, if it is unavoidable (e.g. memory
+; which must be accessible by the hardware), the memory must be allocated in
+; waud_init, freed in waud_exit and listed in waud_mem, otherwise it will not
+; be mapped by the MMU while the installed program is running
 ; the whole hunk will be mapped readable and writable by the MMU while the
 ; installed program is running
 ; all functions get their arguments in registers, they may modify the
@@ -80,6 +84,7 @@ WAUD_VERSION	= 1		; current version of the interface
 	; must be accessible while the installed program is running
 	; each entry consist of three longs: start, end (inclusive), WAUDMEM_*
 	; the list is terminated by a zero long (like the ACA freezer interface)
+	; memory allocated by the plugin in waud_init must also be listed here
 	APTR	waud_mem
 
 	; function table, a pointer to each function
