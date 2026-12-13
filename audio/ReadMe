@@ -86,42 +86,6 @@ https://github.com/BlitterStudio/zz9000-drivers/tree/master/whdload-audio
   ENV:ZZ9K_WA_NOIRQ	skip the interrupt handler
   ENV:ZZ9K_WA_NOARM	leave the card interrupt disabled
 
-Amiblaster CP driver (amiblaster.s)
------------------------------------
-
-- supported card: Amiblaster CP (clockport, Efinix FPGA + VS1063a codec) at
-  one of the clockports $d80001..$d9c001, found via the serial id of the
-  card, no library required
-- same codec as the AmiGUS, same formats (mp3 ogg flac wav aac m4a wma) and
-  the same VS1063a patches 2.6, volume as AmiGUS
-- the codec is initialized like mhiamiblaster.library 1.6 does it; the AD
-  mixer is enabled, so Paula fed into the line input of the card stays audible
-- ENV:Amiblaster/CDVolume (0..100, percent, read on init) scales the volume of
-  the installed program, e.g. to balance the music against the Paula effects;
-  default 100
-- the fill level of the fifo (6144 words) cannot be read; the card signals
-  "fifo wants data" only via INT6, but the plugin is called on level 2
-  interrupts only; therefore the driver chains itself into the level 3 and
-  level 6 entries of the WHDLoad VBR table (vbr+$6c, vbr+$78) while a track
-  plays, feeds the fifo there and continues at the previous vector; the card
-  interrupt is enabled only while a stream is fed and the OS is inactive; the
-  fifo is also fed on every level 2 interrupt
-- the VBR table is write protected by the MMU and WHDLoad checks the VBR on
-  resload calls, so the two entries are written with the address translation
-  briefly disabled: 68060 (PLPAR), 68040 (PTESTR + MMUSR), 68030 (PMOVE TC,
-  1:1 mapping, not on a 68EC030), 68020 (direct write); on stop the original
-  entries are restored
-  NOTE: this hook is outside the plugin interface and only tested on a 68060;
-  a level 6 or level 3 call of waud_irq by WHDLoad would make it unnecessary
-- on stop the fifo is flushed, end fill bytes are fed and SM_CANCEL is used,
-  if that fails the codec is reset
-- with WHDLoad 21.0, 68060 and MuMove4K the option Preload was required (a
-  crash in the MMU handling of WHDLoad while loading a track otherwise)
-- the trace file shows the slot of the card, the base volume and on exit
-  statistics (plays, irqs, feeds, capped, words, cancels, resets, lev3, lev6,
-  hooks)
-- tested: Xenon 2 (CDTV) on an A1200 with 68060
-
 A314TD driver (a314.s)
 ----------------------
 
@@ -135,7 +99,7 @@ https://github.com/GT76a/a314-mhi (pimhi.py service for the Pi)
 - requires a314.device and a running a314d with the pimhi service on the Pi;
   no other program may have an open pimhi connection
 - on init (OS alive) the driver finds the com area of a314.device, allocates
-  2x8 KB of A314 memory (MEMF_A314) and connects to pimhi with its own stream
+  2x8 KB of A314 memory (MEMF_A314, freed in waud_exit) and connects to pimhi with its own stream
   id 254 while interrupts are disabled; during the game the packets are
   written directly into the com area, the Pi signals via INT2 (A314TD
   default), the plugin reads the answers and sends the next 8 KB block

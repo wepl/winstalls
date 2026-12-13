@@ -29,8 +29,16 @@
 ; - while the operating system is active (suspend/resume) a314.device may
 ;   consume our answers, on resume the chunks in flight count as taken and
 ;   'Q' is sent
-; not part of the official plugin interface: the plugin allocates memory
-; (personal use only)
+; note: unlike the plugin interface says, this driver allocates memory in
+; waud_init (2x8 KB A314 memory) and frees it in waud_exit, there is no other
+; way to get memory the Pi can read
+
+	IFND EXEC_EXECBASE_I
+	INCLUDE	exec/execbase.i
+	ENDC
+	IFND EXEC_MEMORY_I
+	INCLUDE	exec/memory.i
+	ENDC
 
 A3_CP			= $dc0000	;clock port of the A314TD
 A3_NIB_REVENTS		= 4*12+3	;CMEM R_EVENTS
@@ -58,7 +66,8 @@ A3_SID			= 254
 
 A3_DEV_CA		= 40		;struct A314Device: ComArea pointer
 A3_LVO_TRANSLATE	= -42		;TranslateAddressA314
-A3_MEMF			= $80+3		;MEMF_A314|MEMF_CHIP|MEMF_PUBLIC
+A3_MEMF_A314		= 1<<7		;a314device/a314.h MEMF_A314
+A3_MEMF			= A3_MEMF_A314|MEMF_CHIP|MEMF_PUBLIC
 A3_CHUNK		= 8192
 A3_MAXFLIGHT		= 2
 A3_SPIN			= 20000		;max ring polls waiting for room
@@ -131,9 +140,9 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		lea	(_vars,pc),a3
 		move.l	(4),a6
 		jsr	(_LVOForbid,a6)
-		lea	(350,a6),a0		;DeviceList
+		lea	(DeviceList,a6),a0
 		lea	(a314_devname,pc),a1
-		jsr	(-276,a6)		;FindName
+		jsr	(_LVOFindName,a6)
 		move.l	d0,(a3v_dev,a3)
 		jsr	(_LVOPermit,a6)
 		move.l	(a3v_dev,a3),d0
@@ -149,7 +158,7 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 	;staging buffers
 		move.l	#2*A3_CHUNK,d0
 		move.l	#A3_MEMF,d1
-		jsr	(-198,a6)		;AllocMem
+		jsr	(_LVOAllocMem,a6)
 		move.l	d0,(a3v_stage,a3)
 		beq	.nomem
 		move.l	d0,a0
@@ -220,7 +229,7 @@ a3i_free	movem.l	d0-d1/a0-a1/a6,-(a7)
 		move.l	d0,a1
 		move.l	#2*A3_CHUNK,d0
 		move.l	(4),a6
-		jsr	(-210,a6)		;FreeMem
+		jsr	(_LVOFreeMem,a6)
 		clr.l	(a3v_stage,a3)
 .end		movem.l	(a7)+,d0-d1/a0-a1/a6
 		rts

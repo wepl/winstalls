@@ -8,7 +8,7 @@
 ;		18.10.26 AmiGUS driver moved to amigus.s, common variable area _vars,
 ;			 driver functions copied into the header instead of dispatching
 ;		11.12.26 V1.1: ZZ9000AX driver added (zz9000.s, by Dimitris Panokostas)
-;		12.12.26 Amiblaster CP driver (amiblaster.s) and A314TD driver (a314.s) added
+;		13.12.26 A314TD driver added (a314.s)
 ;  :Requires.	WHDLoad 21+
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -108,7 +108,6 @@ _trc_nohw	dc.b	"audio: no supported hardware found",0
 _drivers	dc.l	amigus_driver
 		dc.l	zz9000_driver
 		dc.l	a314_driver
-		dc.l	amiblaster_driver
 		dc.l	0
 
 ;============================================================================
@@ -171,7 +170,6 @@ _trace		move.l	(_base+waud_trace,pc),-(a7)
 
 	INCLUDE	amigus.s
 	INCLUDE	zz9000.s
-	INCLUDE	amiblaster.s
 	INCLUDE	a314.s
 
 ;============================================================================
