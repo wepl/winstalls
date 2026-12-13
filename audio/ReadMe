@@ -85,3 +85,30 @@ https://github.com/BlitterStudio/zz9000-drivers/tree/master/whdload-audio
   ENV:ZZ9K_WA_NORESUME	don't re-enable the interrupt on resume
   ENV:ZZ9K_WA_NOIRQ	skip the interrupt handler
   ENV:ZZ9K_WA_NOARM	leave the card interrupt disabled
+
+A314TD driver (a314.s)
+----------------------
+
+https://github.com/niklasekstrom/a314
+https://github.com/GT76a/a314-mhi (pimhi.py service for the Pi)
+
+- supported: A314 for the A500 trapdoor (A314TD) with a Raspberry Pi; the
+  tracks are decoded on the Pi by the service pimhi (pimhi.py, decoder
+  mpg123/ffmpeg) and played on the sound card of the Pi, Paula stays free
+  for the installed program
+- requires a314.device and a running a314d with the pimhi service on the Pi;
+  no other program may have an open pimhi connection
+- on init (OS alive) the driver finds the com area of a314.device, allocates
+  2x8 KB of A314 memory (MEMF_A314, freed in waud_exit) and connects to pimhi with its own stream
+  id 254 while interrupts are disabled; during the game the packets are
+  written directly into the com area, the Pi signals via INT2 (A314TD
+  default), the plugin reads the answers and sends the next 8 KB block
+- the A314 memory must not be overwritten by the installed program: on an
+  A500 with 1 MB chip RAM on the board plus the A314TD (upper MB) slaves with
+  up to 1 MB BaseMem are safe
+- during OS switches of WHDLoad a314.device may consume answers; afterwards
+  the driver treats outstanding blocks as done and resynchronizes ('Q')
+- the trace file shows the com area and on exit statistics (plays, irqs,
+  chunks, acks, idles, full, other, resumes)
+- tested: Xenon 2 (CDTV) on an A500+ with A314TD, music via a USB sound card
+  on the Pi
