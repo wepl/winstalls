@@ -92,7 +92,9 @@ A314TD driver (a314.s)
 https://github.com/niklasekstrom/a314
 https://github.com/GT76a/a314-mhi (pimhi.py service for the Pi)
 
-- supported: A314 for the A500 trapdoor (A314TD) with a Raspberry Pi; the
+- supported: the trapdoor models of the A314 (a314-td.device: A314-500,
+  A314-600) with a Raspberry Pi, interrupt INT2 (default); the front
+  expansion (A314-1000) and clockport (A314-cp) models are not supported; the
   tracks are decoded on the Pi by the service pimhi (pimhi.py, decoder
   mpg123/ffmpeg) and played on the sound card of the Pi, Paula stays free
   for the installed program

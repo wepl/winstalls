@@ -151,6 +151,11 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		move.l	(A3_DEV_CA,a0),d0
 		move.l	d0,(a3v_ca,a3)
 		beq	.nohw
+	;only the trapdoor model (a314-td.device: A314-500, A314-600) has the
+	;com area pointer at this offset, the clockport model (a314-cp.device)
+	;has the clockport address there (odd, $d8xxxx..$dbxxxx)
+		btst	#0,d0
+		bne	.model
 		move.l	d0,(a7)
 		lea	(a314_trc_ca,pc),a0
 		move.l	a7,a1
@@ -214,7 +219,10 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		lea	(a314_err_mem,pc),a0
 		moveq	#WAUDINIT_ERROR,d0
 		bra	.end
+.model		lea	(a314_trc_model,pc),a0
+		bra	.nohwt
 .nohw		lea	(a314_trc_nodev,pc),a0
+.nohwt
 		sub.l	a1,a1
 		bsr	_trace
 		moveq	#WAUDINIT_NOHW,d0
@@ -668,6 +676,7 @@ a314_name	dc.b	"A314TD (pimhi)",0
 a314_devname	dc.b	"a314.device",0
 a314_srvname	dc.b	"pimhi",0
 a314_trc_nodev	dc.b	"A314: a314.device not running",0
+a314_trc_model	dc.b	"A314: only the trapdoor model (A314-500/A314-600) is supported",0
 a314_trc_ca	dc.b	"A314: com area at $%lx",0
 a314_trc_ok	dc.b	"A314: connected to pimhi, output = sound card of the Pi",0
 a314_trc_noconn	dc.b	"A314: connect to pimhi failed (%ld: 1 no answer, 2 refused, 3 ring full)",0
