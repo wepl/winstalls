@@ -14,9 +14,8 @@
  -------------
  This install requires WHDLoad version 17.0 to be in the path. It can be found
  in the WHDLoad package.
- The two original disks "Lale-1" and "lale-2" are required. The files of both
- disks are copied into the drawer "data", like the original "hdinstall" script
- does.
+ The two original disks "Lale-1" and "lale-2" are required. The installer
+ copies the game files from both disks into the "data" drawer.
 
  The installed program requires 512 KB ChipMem and 768 KB OtherMem.
  It runs with any chipset (OCS/ECS/AGA) and any CPU.
@@ -60,7 +59,7 @@
  - moved the CloseFont(NULL) fix into kickemu (kick13.s)
  - reduced memory requirements to 512 KB ChipMem and 768 KB OtherMem
  - check the executable size and a 512-byte sample of the packed game by CRC
- - skip disk.info when installing from either disk
+ - skip disk.info and unused boot and installation files on disk 1
  - source available: https://github.com/wepl/winstalls
 
  version 1.0 (18.11.2026) done by Onur Buyukcaglar:
