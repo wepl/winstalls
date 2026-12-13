@@ -8,7 +8,7 @@
         (help @copyfiles-help)
         (source ("%s:" #AD_disk))
         (dest #dest)
-        (pattern "~(disk.info)")
+        (pattern "~(disk.info|.info|C|S.info)")
       )
 
       (set #AD_disk "UMT B")
