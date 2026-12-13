@@ -85,3 +85,27 @@ https://github.com/BlitterStudio/zz9000-drivers/tree/master/whdload-audio
   ENV:ZZ9K_WA_NORESUME	don't re-enable the interrupt on resume
   ENV:ZZ9K_WA_NOIRQ	skip the interrupt handler
   ENV:ZZ9K_WA_NOARM	leave the card interrupt disabled
+
+Amiblaster CP driver (amiblaster.s)
+-----------------------------------
+
+- supported card: Amiblaster CP (clockport, Efinix FPGA + VS1063a codec) at
+  one of the clockports $d80001..$d9c001, found via the serial id of the
+  card, no library required
+- same codec as the AmiGUS, same formats (mp3 ogg flac wav aac m4a wma) and
+  the same VS1063a patches 2.6, volume as AmiGUS
+- the codec is initialized like mhiamiblaster.library 1.6 does it; the AD
+  mixer is enabled, so Paula fed into the line input of the card stays audible
+- ENV:Amiblaster/CDVolume (0..100, percent, read on init) scales the volume of
+  the installed program, e.g. to balance the music against the Paula effects;
+  default 100
+- the card signals "fifo wants data" (6144 words fifo, fill level not
+  readable) only via INT6, therefore the driver sets WAUDF_INT6 and waud_irq
+  is called on level 6 interrupts; the card interrupt is enabled only while a
+  stream is fed and the operating system is inactive; the installed program
+  must not disable the level 6 interrupt (INTF_EXTER), otherwise there is no
+  music
+- on stop the fifo is flushed, end fill bytes are fed and SM_CANCEL is used,
+  if that fails the codec is reset
+- the trace file shows the slot of the card, the base volume and on exit
+  statistics (plays, irqs, feeds, capped, words, cancels, resets)
