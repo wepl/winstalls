@@ -8,7 +8,7 @@
         (help @copyfiles-help)
         (source ("%s:" #AD_disk))
         (dest #dest)
-        (pattern "~(disk.info)")
+        (pattern "~(disk.info|hdinstall|LALE.info|EndCLI|Run|S)")
       )
 
       (set #AD_disk "lale-2")
@@ -18,5 +18,5 @@
         (help @copyfiles-help)
         (source ("%s:" #AD_disk))
         (dest #dest)
-        (pattern "~(disk.info)")
+        (all)
       )
