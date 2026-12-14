@@ -90,27 +90,39 @@ A314TD driver (a314.s)
 ----------------------
 
 https://github.com/niklasekstrom/a314
-https://github.com/GT76a/a314-mhi (pimhi.py service for the Pi)
+https://github.com/GT76a/a314-mhi (service pimhi for the Pi)
 
-- supported: the trapdoor models of the A314 (a314-td.device: A314-500,
-  A314-600) with a Raspberry Pi, interrupt INT2 (default); the front
-  expansion (A314-1000) and clockport (A314-cp) models are not supported; the
-  tracks are decoded on the Pi by the service pimhi (pimhi.py, decoder
+- supported: the trapdoor models of the A314 (a314-td.device): A314-500
+  (tested on an A500+), A314-600 (same device driver, untested); the front
+  expansion (A314-1000) and clockport (A314-cp) models are not supported and
+  are detected (WAUDINIT_NOHW); a314.device must use INT2 (default)
+- the tracks are decoded on the Pi by the service pimhi (pimhi.py, decoder
   mpg123/ffmpeg) and played on the sound card of the Pi, Paula stays free
-  for the installed program
+  for the installed program; the CM4 of the A314 has no analog output, in
+  practice a USB sound card is needed (any ALSA device, tested: CM108)
 - requires a314.device and a running a314d with the pimhi service on the Pi;
-  no other program may have an open pimhi connection
+  no other program may have an open pimhi connection (then WAUDINIT_ERROR)
 - on init (OS alive) the driver finds the com area of a314.device, allocates
-  2x8 KB of A314 memory (MEMF_A314, freed in waud_exit) and connects to pimhi with its own stream
-  id 254 while interrupts are disabled; during the game the packets are
-  written directly into the com area, the Pi signals via INT2 (A314TD
-  default), the plugin reads the answers and sends the next 8 KB block
+  2x8 KB of A314 memory (MEMF_A314, freed in waud_exit, listed in waud_mem)
+  and connects to pimhi with its own stream id 254 while interrupts are
+  disabled; if pimhi does not answer within 5 s (Pi not ready) the plugin
+  returns WAUDINIT_NOHW and the game runs without music
+- during the game the packets are written directly into the com area, the
+  Pi signals via INT2, the plugin reads the answers and sends the next 8 KB
+  block
+- packets for other A314 services (a314fs, network, ...) that arrive while
+  the installed program runs are dropped, so these services may be out of
+  sync afterwards (e.g. reconnect or restart them); best do not use them in
+  parallel with a game
+- during OS switches of WHDLoad a314.device may consume answers; afterwards
+  the driver asks pimhi for the number of blocks still in flight ('Y'; with
+  an older pimhi.py they count as done) and to report idle again ('Q')
+- the driver depends on internals of a314-td.device (offsets in struct
+  A314Device, com area layout, MEMF_A314), see the notes in a314.s
 - the A314 memory must not be overwritten by the installed program: on an
   A500 with 1 MB chip RAM on the board plus the A314TD (upper MB) slaves with
   up to 1 MB BaseMem are safe
-- during OS switches of WHDLoad a314.device may consume answers; afterwards
-  the driver treats outstanding blocks as done and resynchronizes ('Q')
 - the trace file shows the com area and on exit statistics (plays, irqs,
   chunks, acks, idles, full, other, resumes)
-- tested: Xenon 2 (CDTV) on an A500+ with A314TD, music via a USB sound card
-  on the Pi
+- tested: Xenon 2 (CDTV) on an A500+ with A314-500, music via a USB sound
+  card on the Pi

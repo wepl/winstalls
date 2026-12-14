@@ -8,7 +8,7 @@
 ;		18.10.26 AmiGUS driver moved to amigus.s, common variable area _vars,
 ;			 driver functions copied into the header instead of dispatching
 ;		11.12.26 V1.1: ZZ9000AX driver added (zz9000.s, by Dimitris Panokostas)
-;		13.12.26 A314TD driver added (a314.s)
+;		11.12.26 A314TD driver added (a314.s)
 ;  :Requires.	WHDLoad 21+
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
