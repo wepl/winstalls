@@ -26,6 +26,7 @@
 ;			 1.0/1.2: exception vectors overwritten by graphs window
 ;			 CDTV: 960 KB Chip + 48 KB Fast (system structures only)
 ;			 floppy: ws_MemConfig removed, WHDLoad 17+
+;		13.12.26 Custom1=2 starts the Terrain Editor
 ;  :Requires.	kick13.s
 ;		floppy Slave: WHDLoad 17+, CDTV Slave: WHDLoad 21+
 ;  :Copyright.	Public Domain
@@ -47,7 +48,9 @@
 ;					 encrypted with HLS (Ben Herndon)
 ;   CDTV     -              SIM_CITY     Sim     117128 "SIM CDTV 1.11" $eaf5
 ; not part of the install: Graphics Set 1 Ancient Cities (SPS 1993),
-; Graphics Set 2 Future Cities (SPS 1987), Terrain Editor (SPS 1954)
+; Graphics Set 2 Future Cities (SPS 1987)
+;   Terrain Editor 1.0 SPS 1954, volume 'Terrain Editor 1.0', executable
+;   TerrainEditor 108772 bytes, optional, works with all floppy versions
 ;
 ; the version is detected via the CRC16 of the first 300 bytes of the
 ; executable, the patches are applied via resload_PatchSeg
@@ -58,6 +61,8 @@
 ;   executing the protection code (see _hls), there is no manual check
 ;   Custom1 starts PrintCity instead of the game (only on the 512K disks),
 ;   it loads cities and prints them via printer.device, no patches required
+;   Custom1=2 starts the Terrain Editor instead of the game, it creates and
+;   edits the terrain of cities, no patches required
 ;
 ; CDTV version:
 ;   the language is set via WHDLTAG_LANG_GET instead of reading it from the
@@ -159,7 +164,7 @@ slv_name	dc.b	"Sim City",0
 slv_copy	dc.b	"1989 Maxis/Infogrames",0
 	ENDC
 slv_info	dc.b	"installed and fixed by Galahad, Wepl",10
-		dc.b	"Version 2.0 "
+		dc.b	"Version 2.1 "
 		INCBIN	.date
 		dc.b	0
 	IFD CDTV
@@ -167,10 +172,12 @@ slv_config	= slv_base
 slv_MemConfig	= slv_base
 _program	dc.b	"Sim",0
 	ELSE
-slv_config	dc.b	"C1:B:start PrintCity instead of the game (512K only)",0
+slv_config	dc.b	"C1:L:Start:SimCity,PrintCity (512K only),Terrain Editor",0
 _program	dc.b	"SimCity",0
 _printcity	dc.b	"PrintCity",0
+_terraineditor	dc.b	"TerrainEditor",0
 _noprintcity	dc.b	"PrintCity is only available in the 512K version.",0
+_noterraineditor dc.b	"The Terrain Editor is not installed.",0
 	ENDC
 _args		dc.b	10
 _args_end	dc.b	0
@@ -231,16 +238,22 @@ _bootdos	move.l	(_resload,pc),a2	;A2 = resload
 		jsr	(resload_Control,a2)
 
 	IFND CDTV
-	;Custom1 starts PrintCity (512K only), no patches required
+	;Custom1=1 starts PrintCity (512K only), Custom1=2 the Terrain Editor,
+	;no patches required
 		move.l	(_custom1,pc),d0
 		beq	.game
 		lea	(_printcity,pc),a5
-		move.l	a5,a0
+		lea	(_noprintcity,pc),a4
+		subq.l	#1,d0
+		beq	.tool
+		lea	(_terraineditor,pc),a5
+		lea	(_noterraineditor,pc),a4
+.tool		move.l	a5,a0
 		jsr	(resload_GetFileSize,a2)
 		sub.l	a3,a3			;no patch list
 		tst.l	d0
 		bne	.load
-		pea	(_noprintcity,pc)
+		pea	(a4)
 		pea	TDREASON_FAILMSG
 		jmp	(resload_Abort,a2)
 .game

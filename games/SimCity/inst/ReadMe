@@ -9,6 +9,7 @@ Versions supported (SPS = IPF number of the Software Preservation Society):
   1.0   SPS 1992 (HLS encrypted)
   1.2   SPS 1953, 2193
   CDTV
+  Terrain Editor 1.0  SPS 1954 (optional, for the floppy versions)
 
 There are two Slaves:
   SimCity.Slave      floppy versions 512K, 1.0, 1.2 (detected automatically)
@@ -18,6 +19,10 @@ There are two Slaves:
 With the tooltype Custom1=1 SimCity.Slave starts the program PrintCity
 instead of the game, which prints saved cities. PrintCity exists only on
 the 512K disks, version 1.2 has this function built into the game.
+With Custom1=2 the Terrain Editor is started instead of the game, which
+creates and edits the terrain of cities. It is installed optionally after
+the game, together with the additional cities from its disk (directory
+"More Cities"). Both can also be selected in the WHDLoad splash window.
 
 SimCity.Slave uses 512 KB Chip + 768 KB Fast memory, SimCityCDTV.Slave
 uses 960 KB Chip + 304 KB Fast memory.
@@ -98,6 +103,10 @@ Version 2.0 (2026-11-08) done by Wepl:
   the message line and the graphs window before they are opened fixed
 - new install script
 - source available: https://github.com/wepl/winstalls
+
+Version 2.1 (2026-12-13) done by Wepl:
+- Terrain Editor supported, started via Custom1=2, installed optionally
+  together with the additional cities
 
          Bug report form, full WHDLoad package and other installs:
                           http://www.whdload.de
