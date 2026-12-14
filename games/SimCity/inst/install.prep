@@ -129,6 +129,78 @@
         (dest (tackon #dest-org "ZoneEvolutionChart"))
         (noposition)
       )
+      ;optional graphics sets, only the packed files are copied, the Slave
+      ;creates the files used by the game on the first start and deletes the
+      ;packed files and the files of the original version afterwards, the set
+      ;files are renamed because both disks use the same names
+      (set #gfx-sets
+        (askoptions
+          (prompt "\nWhich SimCity Graphics Set disks do you have and want to install?")
+          (choices "Graphics Set 1: Ancient Cities" "Graphics Set 2: Future Cities")
+          (default 0)
+          (help @askoptions-help)
+        )
+      )
+      (if (BITAND #gfx-sets 1)
+        (
+          (set #AD_disk "Ancient Cities")
+          (P_AskDisk)
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:" #AD_disk))
+            (dest #dest)
+            (pattern "(sim|base|clas#?).dat")
+          )
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:file1.dat" #AD_disk))
+            (dest #dest)
+            (newname "Ancient1.dat")
+          )
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:file2.dat" #AD_disk))
+            (dest #dest)
+            (newname "Ancient2.dat")
+          )
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:file3.dat" #AD_disk))
+            (dest #dest)
+            (newname "Ancient3.dat")
+          )
+        )
+      )
+      (if (BITAND #gfx-sets 2)
+        (
+          (set #AD_disk "Future Cities")
+          (P_AskDisk)
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:" #AD_disk))
+            (dest #dest)
+            (pattern "(sim|base|clas#?).dat")
+          )
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:file1.dat" #AD_disk))
+            (dest #dest)
+            (newname "Future1.dat")
+          )
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:file2.dat" #AD_disk))
+            (dest #dest)
+            (newname "Future2.dat")
+          )
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:file3.dat" #AD_disk))
+            (dest #dest)
+            (newname "Future3.dat")
+          )
+        )
+      )
 #P_MakeImages#3
       ;the CD is requested directly, P_AskDisk would offer disk images
       (askdisk

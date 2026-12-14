@@ -27,6 +27,7 @@
 ;			 CDTV: 960 KB Chip + 48 KB Fast (system structures only)
 ;			 floppy: ws_MemConfig removed, WHDLoad 17+
 ;		13.12.26 Custom1=2 starts the Terrain Editor
+;		14.12.26 graphics sets supported (SimCity V1.2.2)
 ;  :Requires.	kick13.s
 ;		floppy Slave: WHDLoad 17+, CDTV Slave: WHDLoad 21+
 ;  :Copyright.	Public Domain
@@ -47,8 +48,10 @@
 ;   1.0      1992           SimCity 1.0  SimCity 137304            $6391
 ;					 encrypted with HLS (Ben Herndon)
 ;   CDTV     -              SIM_CITY     Sim     117128 "SIM CDTV 1.11" $eaf5
+;   1.2.2    1993 1987      -            SimCityGfx 148140 07.02.1991  $cef3
+;					 created from the graphics set disks
 ; not part of the install: Graphics Set 1 Ancient Cities (SPS 1993),
-; Graphics Set 2 Future Cities (SPS 1987)
+; Graphics Set 2 Future Cities (SPS 1987), see _gfx
 ;   Terrain Editor 1.0 SPS 1954, volume 'Terrain Editor 1.0', executable
 ;   TerrainEditor 108772 bytes, optional, works with all floppy versions
 ;
@@ -257,6 +260,13 @@ _bootdos	move.l	(_resload,pc),a2	;A2 = resload
 		pea	TDREASON_FAILMSG
 		jmp	(resload_Abort,a2)
 .game
+
+	;graphics sets, create files, use SimCity V1.2.2 if available
+		bsr	_gfx
+		tst.l	d0
+		beq	.nogfx
+		lea	(_gfx_exe,pc),a5
+.nogfx
 	ENDC
 
 	;check version
@@ -284,6 +294,9 @@ _bootdos	move.l	(_resload,pc),a2	;A2 = resload
 		beq	.versionok
 		lea	(_pl_12_1953,pc),a3
 		cmp.w	#$84a4,d0		;1.2 SPS 1953
+		beq	.versionok
+		lea	(_pl_122,pc),a3
+		cmp.w	#$cef3,d0		;1.2.2 from the graphics set disks
 		beq	.versionok
 		lea	(_pl_10,pc),a3
 		moveq	#1,d6
@@ -427,6 +440,20 @@ _pl_10		PL_START
 		PL_PSS	$1189e,_graph10,2
 		PL_END
 
+; the window title update of 1.2.2 uses the window pointer directly and
+; checks the date before, so no patch is used for it
+
+_pl_122		PL_START
+		PL_DATA	$b420,14		;tst.w ($45e2,a4) / lea (12,a7),a7 / bne.w $b74e
+		move.w	#2,($45e2,a4)
+		lea	(12,a7),a7
+		dc.w	$6000,$b74e-$b42c	;bra.w $b74e
+		PL_PS	$1795e,_seg12
+		PL_PSS	$99e2,_msgrp122,2
+		PL_PSS	$9ac4,_msg122,2
+		PL_PSS	$11fd0,_graph122,2
+		PL_END
+
 ; the update of the window title (city name, date) is called after creating a
 ; new city (terraforming) before the pointer to the structure containing the
 ; window has been set, it then uses the long at address 8 as window, on the
@@ -463,6 +490,18 @@ _msgrp		bne	.ok
 		move.w	#1,-(a7)		;original
 		jmp	(a0)
 
+; 1.2.2 uses 'link a5,#0 / move.w #1,-(a7)'
+
+_msgrp122	tst.l	($5bd0,a4)
+		bne	.ok
+		addq.l	#4,a7			;return from the routine
+		rts
+
+.ok		move.l	(a7)+,a0		;return address
+		link	a5,#0			;original
+		move.w	#1,-(a7)		;original
+		jmp	(a0)
+
 ; the graphs process draws the legend of the graph window with the rastport
 ; of its structure before it is set, this overwrites the exception vectors
 ; $10..$2f like above, so the drawing is skipped if the rastport is 0
@@ -473,6 +512,8 @@ _graph10	tst.l	($358a,a4)
 _graph12	tst.l	($463c,a4)
 		bra	_graph
 _graph1953	tst.l	($463e,a4)
+		bra	_graph
+_graph122	tst.l	($5b90,a4)
 _graph		bne	.ok
 		addq.l	#4,a7			;return from the routine
 		rts
@@ -495,6 +536,8 @@ _msg10		move.l	($34aa,a4),d0
 _msg12		move.l	($4552,a4),d0
 		bra	_msg
 _msg1953	move.l	($4554,a4),d0
+		bra	_msg
+_msg122		move.l	(-$4826,a4),d0
 _msg		beq	.skip
 		move.l	d0,a0
 		move.l	(a7)+,d0		;return address
@@ -673,6 +716,521 @@ _hls_map20	;block 20 of the disk, 60 entries: offset (words), count
 		dc.w	$9908,$590,$9e98,$590,$a428,$590,$a9b8,$590
 		dc.w	$af48,$576,$b4c0,$590,$ba50,$590,$bfe0,$188
 		dc.w	$0,$0
+
+;============================================================================
+; graphics sets (Ancient Cities, Future Cities)
+; the installer copies the packed files of the graphics set disks into the
+; data directory, the set files are renamed because both disks use the same
+; names (file1.dat -> Ancient1.dat/Future1.dat), on startup the Slave creates
+; the files like the Maxis program 'Install Graphics' does:
+;   SIM.DAT	-> SimCityGfx (SimCity V1.2.2, used instead of SimCity)
+;   BASE.DAT	-> BaseSimData
+;   class.dat	-> Classic Graphics.SimData (disks version 1.01)
+;   clas1.dat, clas2.dat and resources 18, 31-37 of SimData3 (version 1.2)
+;		-> Classic Graphics.SimData (disks version 1.00)
+;   Ancient1-3.dat, Future1-3.dat -> <name>.SimData, name from the header
+;   SimCity.Config contains the graphics set loaded on start
+; a created file is only regarded as complete if its size is as expected,
+; then the packed file is deleted, if the new version is complete the files
+; of the original version (SimCity, SimData2, SimData3) are deleted too, so a
+; set can be added later, an interrupted creation is repeated on next start
+; the .dat files have a header of 44 bytes: tag, name (32 bytes), packed size,
+; unpacked size, the data is packed with LZSS (Okumura, N=4096, F=18) and
+; each byte is eor'ed with a 5 byte key
+; IN:	a2 = resload, a6 = dosbase
+; OUT:	d0 = size of SimCityGfx, 0 if not existing
+
+GFX_PATH	= -16			;name of a set file
+GFX_HDR		= GFX_PATH-44		;header of a .dat file
+GFX_LEN		= GFX_HDR-4		;length of a resource
+GFX_LOCALS	= GFX_LEN
+
+_gfx		movem.l	d2-d7/a3-a4,-(a7)
+		link	a5,#GFX_LOCALS
+	;program and base data
+		lea	(_gfx_simdat,pc),a0
+		lea	(_gfx_exe,pc),a4
+		bsr	_gfx_unpack
+		lea	(_gfx_basedat,pc),a0
+		lea	(_gfx_base,pc),a4
+		bsr	_gfx_unpack
+	;classic graphics, from class.dat (1.01) or clas1/2.dat (1.00)
+		lea	(_gfx_classdat,pc),a0
+		jsr	(resload_GetFileSize,a2)
+		move.l	d0,d6
+		lea	(_gfx_classdat,pc),a0
+		lea	(_gfx_classic,pc),a4
+		bsr	_gfx_unpack
+		tst.l	d6
+		beq	.classic10
+		lea	(_gfx_clas1,pc),a0
+		bsr	_gfx_delete
+		lea	(_gfx_clas2,pc),a0
+		bsr	_gfx_delete
+		bra	.classicok
+.classic10	bsr	_gfx_classic10
+.classicok
+	;graphics sets
+		lea	(_gfx_sets,pc),a3
+.set		tst.b	(a3)
+		beq	.setend
+		moveq	#"1",d7
+.setnum		lea	(GFX_PATH,a5),a0
+		move.l	a3,a1
+.name		move.b	(a1)+,(a0)+
+		bne	.name
+		move.b	d7,(-1,a0)
+		lea	(_gfx_dat,pc),a1
+.ext		move.b	(a1)+,(a0)+
+		bne	.ext
+		lea	(GFX_PATH,a5),a0
+		sub.l	a4,a4			;name from header
+		bsr	_gfx_unpack
+		addq.b	#1,d7
+		cmp.b	#"3",d7
+		bls	.setnum
+.setskip	tst.b	(a3)+
+		bne	.setskip
+		bra	.set
+.setend
+	;remove the original version if the new one is complete
+		lea	(_gfx_exe,pc),a0
+		jsr	(resload_GetFileSize,a2)
+		move.l	d0,d7			;D7 = return value
+		beq	.end
+		lea	(_gfx_classic,pc),a0
+		jsr	(resload_GetFileSize,a2)
+		tst.l	d0
+		beq	.end
+		lea	(_gfx_old,pc),a3
+.old		move.l	a3,a0
+		bsr	_gfx_delete
+.oldskip	tst.b	(a3)+
+		bne	.oldskip
+		tst.b	(a3)
+		bne	.old
+	;configuration
+		lea	(_gfx_config,pc),a0
+		jsr	(resload_GetFileSize,a2)
+		tst.l	d0
+		bne	.end
+		moveq	#_gfx_configtxt_end-_gfx_configtxt,d0
+		lea	(_gfx_config,pc),a0
+		lea	(_gfx_configtxt,pc),a1
+		jsr	(resload_SaveFile,a2)
+.end		move.l	d7,d0
+		unlk	a5
+		movem.l	(a7)+,d2-d7/a3-a4
+		rts
+
+; delete a file if it exists
+; IN:	a0 = name
+
+_gfx_delete	move.l	a0,-(a7)
+		jsr	(resload_GetFileSize,a2)
+		move.l	(a7)+,a0
+		tst.l	d0
+		beq	.end
+		jsr	(resload_DeleteFile,a2)
+.end		rts
+
+; read the header of a .dat file
+; IN:	a0 = name, a5 = frame
+; OUT:	d0 = unpacked size, 0 if the file does not exist
+
+_gfx_header	move.l	a0,-(a7)
+		jsr	(resload_GetFileSize,a2)
+		move.l	(a7)+,a0
+		tst.l	d0
+		beq	.end
+		moveq	#44,d0			;size
+		moveq	#0,d1			;offset
+		lea	(GFX_HDR,a5),a1
+		jsr	(resload_LoadFileOffset,a2)
+		clr.b	(GFX_HDR+4+31,a5)	;terminate name
+		move.l	(GFX_HDR+$28,a5),d0
+.end		rts
+
+; unpack a .dat file and save it, if the destination does not exist or has a
+; wrong size, then delete the .dat file
+; IN:	a0 = name of the .dat file, a4 = destination name or 0 to take the
+;	name from the header, a5 = frame
+
+_gfx_unpack	movem.l	d2-d4,-(a7)
+		move.l	a0,d3			;D3 = .dat file
+		bsr	_gfx_header
+		move.l	d0,d4			;D4 = unpacked size
+		beq	.end
+		move.l	a4,d2			;D2 = destination
+		bne	.named
+		lea	(GFX_HDR+4,a5),a0
+		move.l	a0,d2
+.named		move.l	d2,a0
+		jsr	(resload_GetFileSize,a2)
+		cmp.l	d4,d0
+		beq	.delete
+		move.l	d3,a0
+		bsr	_gfx_load
+		tst.l	d0
+		beq	.end
+		move.l	d0,-(a7)		;buffer
+		move.l	d4,d0			;size
+		move.l	d2,a0			;name
+		move.l	(a7),a1			;buffer
+		jsr	(resload_SaveFile,a2)
+		move.l	(a7)+,a1
+		move.l	d4,d0
+		bsr	_gfx_free
+.delete		move.l	d3,a0
+		bsr	_gfx_delete
+.end		movem.l	(a7)+,d2-d4
+		rts
+
+; load and unpack a .dat file
+; IN:	a0 = path of .dat file, a5 = frame
+; OUT:	d0 = buffer with unpacked data, 0 if out of memory
+;	d1 = size of unpacked data
+
+_gfx_load	movem.l	d2-d5/a2-a3,-(a7)
+		move.l	a0,d5			;D5 = path
+		moveq	#44,d0			;size
+		moveq	#0,d1			;offset
+		lea	(GFX_HDR,a5),a1
+		jsr	(resload_LoadFileOffset,a2)
+		move.l	(GFX_HDR+$24,a5),d2	;D2 = packed size
+		move.l	(GFX_HDR+$28,a5),d3	;D3 = unpacked size
+		move.l	d2,d0
+		bsr	_gfx_alloc
+		move.l	d0,d4			;D4 = packed data
+		beq	.fail
+		move.l	d2,d0			;size
+		moveq	#44,d1			;offset
+		move.l	d5,a0			;name
+		move.l	d4,a1			;buffer
+		jsr	(resload_LoadFileOffset,a2)
+		move.l	d3,d0
+		bsr	_gfx_alloc
+		move.l	d0,d5			;D5 = unpacked data
+		beq	.freepacked
+		move.l	#4096,d0
+		bsr	_gfx_alloc
+		move.l	d0,a3			;A3 = ring buffer
+		tst.l	d0
+		beq	.freeunpacked
+		move.l	d4,a0
+		move.l	d2,d0
+		move.l	d5,a1
+		move.l	d3,d1
+		move.l	a3,a2
+		bsr	_gfx_lzss
+		move.l	a3,a1
+		move.l	#4096,d0
+		bsr	_gfx_free
+		move.l	d4,a1
+		move.l	d2,d0
+		bsr	_gfx_free
+		move.l	d5,d0
+		move.l	d3,d1
+		bra	.end
+
+.freeunpacked	move.l	d5,a1
+		move.l	d3,d0
+		bsr	_gfx_free
+.freepacked	move.l	d4,a1
+		move.l	d2,d0
+		bsr	_gfx_free
+.fail		moveq	#0,d0
+.end		movem.l	(a7)+,d2-d5/a2-a3
+		rts
+
+; build "Classic Graphics.SimData" like 'Install Graphics' 1.00 does: part 1,
+; the 16 Image structures and their data (16 x $690 bytes) of resource 18 of
+; SimData3, part 2, the resources 31-37 of SimData3 each with a preceding
+; length, the resources are taken from the table at rt_Init of the RomTag in
+; SimData3 (loaded via LoadSeg), the ImageData pointers in the Image
+; structures are not used by the game
+; if the file exists and SimData3 has already been deleted, the file has
+; been created before and only the .dat files are deleted
+; IN:	a5 = frame
+
+GFX_IMAGES	= 16*20+16*$690
+
+_gfx_classic10	movem.l	d2-d6/a4,-(a7)
+		lea	(_gfx_clas1,pc),a0
+		bsr	_gfx_header
+		move.l	d0,d5			;D5 = expected size
+		beq	.end
+		lea	(_gfx_classic,pc),a0
+		jsr	(resload_GetFileSize,a2)
+		move.l	d0,(GFX_LEN,a5)		;actual size
+		lea	(_gfx_simdata3,pc),a0
+		jsr	(resload_GetFileSize,a2)
+		tst.l	d0
+		bne	.load
+		tst.l	(GFX_LEN,a5)
+		bne	.delete
+		bra	.end
+.load		lea	(_gfx_simdata3,pc),a0
+		move.l	a0,d1
+		jsr	(_LVOLoadSeg,a6)
+		move.l	d0,d6			;D6 = segment
+		beq	.end
+		lsl.l	#2,d0
+		move.l	d0,a0
+.tag		addq.l	#2,a0
+		cmp.w	#$4afc,(a0)
+		bne	.tag
+		cmp.l	(2,a0),a0
+		bne	.tag
+		move.l	(22,a0),a4		;A4 = resource table
+	;expected size
+		lea	(_gfx_clas2,pc),a0
+		bsr	_gfx_header
+		tst.l	d0
+		beq	.unload
+		add.l	d0,d5
+		add.l	#GFX_IMAGES,d5
+		moveq	#31,d3
+.size		bsr	.res
+		add.l	d2,d5
+		addq.l	#4,d5
+		addq.w	#1,d3
+		cmp.w	#37,d3
+		bls	.size
+		cmp.l	(GFX_LEN,a5),d5
+		beq	.unloaddelete
+	;part 1
+		lea	(_gfx_clas1,pc),a0
+		bsr	_gfx_load
+		move.l	d0,d2			;D2 = buffer
+		beq	.unload
+		move.l	d1,d5			;D5 = offset in file
+		move.l	d1,d0			;size
+		lea	(_gfx_classic,pc),a0
+		move.l	d2,a1
+		jsr	(resload_SaveFile,a2)
+		move.l	d2,a1
+		move.l	d5,d0
+		bsr	_gfx_free
+	;images
+		move.l	#GFX_IMAGES,d0
+		bsr	_gfx_alloc
+		move.l	d0,d2
+		beq	.unload
+		move.l	d0,a1
+		moveq	#1,d3
+.str		bsr	.image
+		moveq	#20-1,d0
+.strcopy	move.b	(a0)+,(a1)+
+		dbf	d0,.strcopy
+		addq.w	#1,d3
+		cmp.w	#16,d3
+		bls	.str
+		moveq	#1,d3
+.data		bsr	.image
+		move.l	(10,a0),a0		;ig_ImageData
+		move.w	#$690-1,d0
+.datacopy	move.b	(a0)+,(a1)+
+		dbf	d0,.datacopy
+		addq.w	#1,d3
+		cmp.w	#16,d3
+		bls	.data
+		move.l	#GFX_IMAGES,d0		;size
+		move.l	d5,d1			;offset
+		lea	(_gfx_classic,pc),a0
+		move.l	d2,a1
+		jsr	(resload_SaveFileOffset,a2)
+		add.l	#GFX_IMAGES,d5
+		move.l	d2,a1
+		move.l	#GFX_IMAGES,d0
+		bsr	_gfx_free
+	;part 2
+		lea	(_gfx_clas2,pc),a0
+		bsr	_gfx_load
+		move.l	d0,d2			;D2 = buffer
+		beq	.unload
+		move.l	d1,d3			;D3 = size
+		move.l	d1,d0			;size
+		move.l	d5,d1			;offset
+		lea	(_gfx_classic,pc),a0
+		move.l	d2,a1
+		jsr	(resload_SaveFileOffset,a2)
+		add.l	d3,d5
+		move.l	d2,a1
+		move.l	d3,d0
+		bsr	_gfx_free
+	;resources
+		moveq	#31,d3
+.write		bsr	.res
+		move.l	d2,(GFX_LEN,a5)
+		moveq	#4,d0			;size
+		move.l	d5,d1			;offset
+		lea	(_gfx_classic,pc),a0
+		lea	(GFX_LEN,a5),a1
+		jsr	(resload_SaveFileOffset,a2)
+		addq.l	#4,d5
+		move.l	d2,d0			;size
+		move.l	d5,d1			;offset
+		lea	(_gfx_classic,pc),a0
+		move.l	d4,a1
+		jsr	(resload_SaveFileOffset,a2)
+		add.l	d2,d5
+		addq.w	#1,d3
+		cmp.w	#37,d3
+		bls	.write
+.unloaddelete	bsr	.unloadseg
+.delete		lea	(_gfx_clas1,pc),a0
+		bsr	_gfx_delete
+		lea	(_gfx_clas2,pc),a0
+		bsr	_gfx_delete
+		bra	.end
+.unload		bsr	.unloadseg
+.end		movem.l	(a7)+,d2-d6/a4
+		rts
+
+.unloadseg	move.l	d6,d1
+		jmp	(_LVOUnLoadSeg,a6)
+
+; IN:	d3 = number of the resource, a4 = resource table
+; OUT:	d2 = length, d4 = resource
+
+.res		move.l	d3,d0
+		lsl.l	#2,d0
+		move.l	(a4,d0.l),d4
+		move.l	d4,a0
+		moveq	#0,d2
+		move.w	(2,a0),d2
+		addq.l	#6,d2
+		rts
+
+; IN:	d3 = number of the image (1..16), a4 = resource table
+; OUT:	a0 = Image structure
+
+.image		move.l	(18*4,a4),a0
+		move.l	(20,a0),a0		;array of Image pointers
+		move.l	d3,d0
+		lsl.l	#2,d0
+		move.l	(a0,d0.l),a0
+		rts
+
+; IN:	d0 = size
+; OUT:	d0 = memory, 0 on failure
+
+_gfx_alloc	movem.l	d1/a0-a1/a6,-(a7)
+		moveq	#MEMF_ANY,d1
+		move.l	(4),a6
+		jsr	(_LVOAllocMem,a6)
+		movem.l	(a7)+,d1/a0-a1/a6
+		rts
+
+; IN:	d0 = size, a1 = memory
+
+_gfx_free	movem.l	d0-d1/a0-a1/a6,-(a7)
+		move.l	(4),a6
+		jsr	(_LVOFreeMem,a6)
+		movem.l	(a7)+,d0-d1/a0-a1/a6
+		rts
+
+; LZSS decoder (Okumura) with key
+; IN:	d0 = packed size, d1 = unpacked size, a0 = packed data,
+;	a1 = destination, a2 = ring buffer (4096 bytes)
+
+_gfx_lzss	movem.l	d2-d6/a2-a5,-(a7)
+		lea	(a0,d0.l),a5		;A5 = end of packed data
+		lea	(a1,d1.l),a3		;A3 = end of destination
+		move.l	a2,a4
+		move.w	#4096/4-1,d2
+.fill		move.l	#$20202020,(a4)+
+		dbf	d2,.fill
+		lea	(_gfx_key,pc),a4	;A4 = key
+		move.w	#4096-18,d3		;D3 = ring position
+		moveq	#0,d4			;D4 = flags
+		moveq	#0,d5			;D5 = key position
+.loop		cmp.l	a3,a1
+		bhs	.end
+		lsr.w	#1,d4
+		btst	#8,d4
+		bne	.flags
+		bsr	.get
+		bcs	.end
+		move.w	d0,d4
+		or.w	#$ff00,d4
+.flags		btst	#0,d4
+		beq	.ref
+		bsr	.get			;literal
+		bcs	.end
+		move.b	d0,(a1)+
+		move.b	d0,(a2,d3.w)
+		addq.w	#1,d3
+		and.w	#4096-1,d3
+		bra	.loop
+.ref		bsr	.get			;reference
+		bcs	.end
+		move.w	d0,d2
+		bsr	.get
+		bcs	.end
+		moveq	#$f,d1
+		and.w	d0,d1
+		addq.w	#2,d1			;length - 1
+		and.w	#$f0,d0
+		lsl.w	#4,d0
+		or.w	d0,d2			;D2 = ring position
+.copy		cmp.l	a3,a1
+		bhs	.end
+		and.w	#4096-1,d2
+		move.b	(a2,d2.w),d0
+		addq.w	#1,d2
+		move.b	d0,(a1)+
+		move.b	d0,(a2,d3.w)
+		addq.w	#1,d3
+		and.w	#4096-1,d3
+		dbf	d1,.copy
+		bra	.loop
+.end		movem.l	(a7)+,d2-d6/a2-a5
+		rts
+
+; OUT:	d0 = next byte, ccr C = 1 end of data
+
+.get		cmp.l	a5,a0
+		bhs	.eof
+		moveq	#0,d0
+		move.b	(a0)+,d0
+		move.b	(a4,d5.w),d6
+		eor.b	d6,d0
+		addq.w	#1,d5
+		cmp.w	#5,d5
+		bne	.getok
+		moveq	#0,d5
+.getok		tst.w	d0			;clear C
+		rts
+.eof		or.b	#1,ccr
+		rts
+
+_gfx_sets	dc.b	"Ancient",0		;set files Ancient1-3.dat
+		dc.b	"Future",0
+		dc.b	0
+_gfx_old	dc.b	"SimCity",0		;files of the original version
+		dc.b	"SimCity.info",0
+		dc.b	"SimData2",0
+		dc.b	"SimData2.info",0
+		dc.b	"SimData3",0
+		dc.b	"SimData3.info",0
+		dc.b	0
+_gfx_dat	dc.b	".dat",0
+_gfx_simdat	dc.b	"SIM.DAT",0
+_gfx_basedat	dc.b	"BASE.DAT",0
+_gfx_classdat	dc.b	"class.dat",0
+_gfx_clas1	dc.b	"clas1.dat",0
+_gfx_clas2	dc.b	"clas2.dat",0
+_gfx_exe	dc.b	"SimCityGfx",0
+_gfx_base	dc.b	"BaseSimData",0
+_gfx_classic	dc.b	"Classic Graphics.SimData",0
+_gfx_config	dc.b	"SimCity.Config",0
+_gfx_simdata3	dc.b	"SimData3",0
+_gfx_configtxt	dc.b	"Classic Graphics.SimData",10
+_gfx_configtxt_end
+_gfx_key	dc.b	$ab,$fe,$13,$ff,$ae
+	EVEN
 
 	CNOP	0,4
 _slv_tags	dc.l	WHDLTAG_CUSTOM1_GET

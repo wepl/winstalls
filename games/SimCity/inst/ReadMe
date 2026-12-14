@@ -10,6 +10,8 @@ Versions supported (SPS = IPF number of the Software Preservation Society):
   1.2   SPS 1953, 2193
   CDTV
   Terrain Editor 1.0  SPS 1954 (optional, for the floppy versions)
+  Graphics Set 1 Ancient Cities SPS 1993, Graphics Set 2 Future Cities
+  SPS 1987 (optional, for version 1.2)
 
 There are two Slaves:
   SimCity.Slave      floppy versions 512K, 1.0, 1.2 (detected automatically)
@@ -23,6 +25,16 @@ With Custom1=2 the Terrain Editor is started instead of the game, which
 creates and edits the terrain of cities. It is installed optionally after
 the game, together with the additional cities from its disk (directory
 "More Cities"). Both can also be selected in the WHDLoad splash window.
+
+The graphics sets can be installed together with version 1.2. The installer
+copies only the packed files from the graphics set disks. On the first start
+the Slave creates the files like the Maxis program "Install Graphics" does,
+this takes some time on slow machines. Afterwards the packed files and the
+files of version 1.2 no longer required are deleted and the new program
+"SimCityGfx" (SimCity V1.2.2) is started instead of "SimCity". The graphics
+are selected in the game via the menu "Load Graphics".
+If the WHDLoad option SavePath is used the created files are stored in the
+save path and no files are deleted from the data directory.
 
 SimCity.Slave uses 512 KB Chip + 768 KB Fast memory, SimCityCDTV.Slave
 uses 960 KB Chip + 304 KB Fast memory.
@@ -107,6 +119,7 @@ Version 2.0 (2026-11-08) done by Wepl:
 Version 2.1 (2026-12-13) done by Wepl:
 - Terrain Editor supported, started via Custom1=2, installed optionally
   together with the additional cities
+- graphics sets Ancient Cities and Future Cities supported (version 1.2)
 
          Bug report form, full WHDLoad package and other installs:
                           http://www.whdload.de
