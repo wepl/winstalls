@@ -2,7 +2,6 @@
 ;  :Program.	ik+.islave.asm
 ;  :Contents.	Imager for IK+
 ;  :Author.	Wepl
-;  :Version.	$Id: ik+.islave.asm 1.1 2001/07/14 10:15:22 jah Exp jah $
 ;  :History.	13.07.01 created
 ;  :Requires.	-
 ;  :Copyright.	Public Domain
@@ -23,7 +22,7 @@
 ;---------------------------------------------------------------------------*
 
 	INCDIR	SOURCES:Include/
-	INCLUDE	RawDic.i
+	INCLUDE	RawDIC.i
 
 	IFD BARFLY
 	OUTPUT	"Develop:Installs/IK+ Install/IK+.ISlave"
