@@ -8,47 +8,47 @@
  CAUSED IN ANY USUAL, SPECIAL, OR ACCIDENTAL WAY, ALSO IF THE OWNER OR A THIRD
  PARTY HAS BEEN POINTED AT SUCH POSSIBILITIES OF DAMAGE.
 
- That install applies to "Flink CD32" © 1994 Psygnosis.
+ This install applies to "Flink" © 1994 Psygnosis.
 
- That install requires WHDLoad version 16.0 to be in the path. It can be found
- in the WHDLoad package.
+ This install requires WHDLoad version 21.0 or higher to be in the path. It can
+ be found in the WHDLoad package.
 
- You need 2.0 MB ChipMem and 0.5 MB OtherMem.
- You can quit the game by pressing '*' on the numeric keypad (key can be
- changed with Tooltype "QuitKey=").
+ You need 2.0 MB ChipMem and 1 MB OtherMem.
+ You can quit the game by pressing '*' on the numeric keypad (the key can
+ be changed with the tooltype "QuitKey=").
 
  The game requires an installed A600/A1200/A4000 Kickstart 3.1 image.
- The kickstart image must be located in the directory "Devs:Kickstarts" and
+ The Kickstart image must be located in the directory "Devs:Kickstarts" and
  must be named "kick40063.A600", "kick40068.A1200" or "kick40068.A4000". The
  image can be extracted from an A600/A1200/A4000 with tools like 'GrabKick' or
- similar which can be found on Aminet.
- If the image is of wrong version or altered in any way WHDLoad will quit with
- an appropriate message.
- Additionally the file "kick40063.A600.RTB", "kick40068.A1200.RTB" or
- "kick40068.A4000.RTB" must be installed in the same directory as the kickstart
+ similar, which can be found on Aminet.
+ If the image is of the wrong version or altered in any way, WHDLoad will quit
+ with an appropriate message.
+ Additionally, the file "kick40063.A600.RTB", "kick40068.A1200.RTB" or
+ "kick40068.A4000.RTB" must be installed in the same directory as the Kickstart
  image. It can be found in the archive "util/boot/skick346.lha" on Aminet.
 
  The game is designed for joypad use only. To make it playable with a joystick
- too a joypad emulation via the keyboard has been implemented. The default
- joypad to keyboard assignment is as follows:
+ too, a joypad emulation via the keyboard has been implemented. The default
+ joypad-to-keyboard assignment is as follows:
 	Blue - Stop		- F1 (Action)
 	Green - Shuffle		- F2 (NTSC/PAL)
 	Yellow - Repeat		- F3 (Cast spell)
 	Grey - Play/Pause	- F4 (Pause)
  You can change the keys using the Custom tooltype. The template for the string
- is "Blue/K,Green/K,Yellow/K,Grey/K,LeftEar/K,RightEar/K,Force/S".
- Example to set Grey button to Space and Blue to Del:
+ is "Blue/K,Green/K,Yellow/K,Grey/K,LeftEar/K,RightEar/K".
+ Example to set the Grey button to Space and Blue to Del:
 	Custom=grey $40 blue $46
- To make lowlevel.library detect a joystick you must move the stick right/left
- or up/down a few times. After this the emulation will start to work.
- You can also add/use the option Force to the Custom tooltype to disable the
- auto sensing of the lowlevel.library and to force it to assume a joystick is
- connected and enable the joypad emulation.
-	Custom=grey $40 blue $46 force
 
- If you have problems with this installation please try and get a newer
- version of this package from the WHDLoad WWW-Page. If that doesn't help try
- some Tooltypes like NOCACHE, NOAUTOVEC, EXPCHIP, NOMMU, PAL or NTSC. If
+ The CD audio tracks can be played via WHDLoad. This requires audio hardware
+ supported by WHDLoad. The CD audio tracks 2-18 must be compressed (e.g. MP3)
+ and copied manually as Track02.mp3 .. Track18.mp3 into the directory "data-da"
+ created by the installer. Then enable the tooltype "Audio=data-da" in the icon
+ (remove the leading ';').
+
+ If you have problems with this installation, please try to get a newer
+ version of this package from the WHDLoad WWW-Page. If that doesn't help, try
+ some tooltypes like NOCACHE, NOAUTOVEC, EXPCHIP, NOMMU, PAL or NTSC. If
  that also fails, please inform the author via the Bug-Report-Form which
  can be accessed on the WHDLoad WWW-Page.
 
@@ -59,16 +59,17 @@
 
  Features:
  - joypad is emulated by joystick + keyboard (F1-F4)
+ - CD audio tracks are played via WHDLoad
  - nice NI/MWB icons included
  - source: https://github.com/wepl/winstalls/tree/master/games/Flink
 
  Note:
- - Since there is an extra life at the first level no trainer is needed, you
-   can get an unlimited amount of lives by getting it, leaving the level and
+ - Since there is an extra life in the first level, no trainer is needed. You
+   can get an unlimited number of lives by collecting it, leaving the level and
    playing it again
 
  Thanks to:
- - Don Adan for the original files from CD32 version.
+ - Don Adan for the original files from the CD32 version.
 
  History:
  - V1.3, July 2000: sound and crash in certain spells fixed by Harry
@@ -77,16 +78,16 @@
 
  version 2.0 (07.07.04) by Wepl:
  - reworked for kickemu
- - to save disk space and memory for preload you may uncompress (XFD) and
+ - to save disk space and memory for preload, you may uncompress (XFD) and
    afterwards compress (ProPack) all *.wld and *.raw files
 
  version 2.1 (31.08.05) by Wepl:
- - joypad emulation has now user definable keys
+ - joypad emulation now has user-definable keys
  - works with caches on 68060 (blitter interrupt handling fixed)
  - correct language is automatically set
 
  version 2.2 (14.12.05) by CFOU!/Wepl:
- - problems with nonworking blue button when using joypad fixed
+ - problems with non-working blue button when using a joypad fixed
  - sound problems fixed (more chip memory required)
  - some color icons added
 
@@ -97,3 +98,7 @@
  version 2.4 (09.06.09) by Wepl:
  - joypad emulation now supports the Force keyword to disable auto sensing and
    force joystick mode
+
+ version 2.5 (15.12.2026) by Wepl:
+ - CD audio tracks are played via WHDLoad (requires WHDLoad 21)
+

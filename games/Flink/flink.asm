@@ -11,6 +11,7 @@
 ;		30.05.09 auto language fixed for italian->spanish
 ;		09.06.09 version bump for new joypad emu with force option
 ;		08.11.26 adapted for repo build (vasm/basm)
+;		15.12.26 CD audio via resload_Audio
 ;  :Requires.	kick31.s
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -71,7 +72,7 @@ JOYPADEMU
 
 ;============================================================================
 
-slv_Version	= 16
+slv_Version	= 21		;resload_Audio
 slv_Flags	= WHDLF_NoError|WHDLF_Examine|WHDLF_ReqAGA|WHDLF_Req68020
 slv_keyexit	= $5d
 
@@ -82,10 +83,12 @@ slv_keyexit	= $5d
 ;============================================================================
 
 slv_CurrentDir	dc.b	"data",0
+slv_config	= slv_base
+slv_MemConfig	= slv_base
 slv_name	dc.b	"Flink",0
 slv_copy	dc.b	"1994 Psygnosis",0
 slv_info	dc.b	"adapted by Mr.Larmer, Harry, Wepl",10
-		dc.b	"Version 2.4 "
+		dc.b	"Version 2.5 "
 		INCBIN	".date"
 		dc.b	0
 _programreq	dc.b	"cannot loadseg "
@@ -125,6 +128,10 @@ _bootdos	move.l	(_resload),a2		;A2 = _resload
 .programok
 
 	;set language in patch list
+	;the game does not use lowlevel.GetLanguageSelection, it always starts
+	;in English and the language can only be changed in the options menu
+	;the variable at $918cc is an offset into tables of text pointers:
+	;0=English 4=French 8=German 12=Spanish 16=Dutch
 		move.l	_language,d0
 		moveq	#4,d1
 		cmp.w	#LANG_FRENCH,d0
@@ -162,10 +169,9 @@ _bootdos	move.l	(_resload),a2		;A2 = _resload
 		jmp	(4,d7.l*4)		;will be (4,a0,d7.l*4)
 
 _pl_program	PL_START
-		PL_W	$918cc,0		;language
-		PL_S	$11a,$15e-$11a		;dont open cd.device
+		PL_W	$918cc,0		;language, must be the first entry, value is set above
 		PL_S	$1d6,4			;skip reading vbr
-		PL_L	$40c,-1			;simulate error on opening cd.device to avoid further acesses
+		PL_S	$11a,$15e-$11a		;dont open cd.device, error code at $40c stays 0 (= opened)
 		PL_S	$af2,$b0e-$af2		; dont force lowlevel port0 to GAMECTLR
 		PL_S	$b72,6			; skip set NTSC mode
 		PL_S	$c6c,6			; skip read DSKDATR
@@ -179,7 +185,19 @@ _pl_program	PL_START
 	PL_PS	$199e0,.af1
 		PL_R	$21ec0			; skip init disk drive (motor off)
 		PL_W	$221fe,$207B		; REMOVE CRASH IN SEVERAL SPELLS
-		PL_S	$21dba,$21f00-$21dba
+	;play CD track, the original enables the system for using the cd.device
+		PL_S	$21ba0,$21c2e-$21ba0	;skip enabling the system, abort old request
+		PL_PS	$21c36,.cdplay
+		PL_S	$21c3c,$21c52-$21c3c	;skip check request
+		PL_S	$21c62,$21c9c-$21c62	;skip disabling the system
+	;stop CD audio
+		PL_PS	$21cb0,.cdstop
+		PL_S	$21cb6,$21d22-$21cb6	;skip enabling the system, abort old request
+		PL_S	$21d44,$21d7e-$21d44	;skip disabling the system
+	;loading, the original stops the CD audio because the CD drive cannot
+	;read data while playing, this is not required here, the music continues
+	;until the game stops it or starts another track after loading
+		PL_S	$21dba,$21f00-$21dba	;skip stopping CD audio, enabling the system
 		PL_P	$21f26,.load
 	IFD DEBUG
 		PL_PS	$225d6,.bw
@@ -218,6 +236,18 @@ _pl_program	PL_START
 		addq.l	#2,(a7)
 		rts
 	ENDC
+
+	;all registers are saved by the game
+	;a track is played once, the game counts its length in the vbi and
+	;starts the next (mostly the same) track afterwards
+.cdplay		move.l	d0,d1			;track number
+		moveq	#WHDLAUDC_PLAY,d0
+		bra	.cdaudio
+.cdstop		moveq	#WHDLAUDC_STOP,d0
+		moveq	#0,d1
+.cdaudio	moveq	#0,d2			;flags
+		move.l	(_resload,pc),a0
+		jmp	(resload_Audio,a0)
 
 .load		movem.l	d0-d1/a0-a2,-(a7)
 		move.l	d1,a0			;name
