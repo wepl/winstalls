@@ -2,11 +2,13 @@
 #sub-dir=data
 #P_MakeImages#3
       (message ("\nInsert your %s CD in any drive." @app-name))
+      ;skip CD32 boot files and libs (contains only lowlevel.library, which is
+      ;provided by the Slave)
       (copyfiles
         (help @copyfiles-help)
         (source "cdtv_test:")
         (dest #dest)
-        (pattern "~(s|cd32.tm|fadelogo|isocd)")
+        (pattern "~(s|libs|cd32.tm|fadelogo|isocd)")
       )
       ;directory for the compressed CD audio tracks, must be copied manually
       (makedir (tackon #dest-org "data-da")
