@@ -8,6 +8,8 @@
 ;		14.12.26 review: A_ENABLE armed on play, model check via the
 ;			 int_x interrupt, sync with pimhi ('Y'), short connect
 ;			 timeout, no long waits in the interrupt, movem copy
+;		16.12.26 resume sends 'Y' before 'Q', RESET after a failed
+;			 connect, track finished when the Pi closes the stream
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
 ;  :Translator.	Barfly, Vasm
@@ -311,11 +313,11 @@ a3i_connect	movem.l	d1-d2/a0,-(a7)
 		cmp.l	#A3_CONNFRAMES,(a3v_frames,a3)
 		blo	.wait
 		moveq	#1,d0
-		bra	.end
+		bra	.reset
 .answer		cmp.b	#1,d0
 		beq	.ok
 		moveq	#2,d0
-		bra	.end
+		bra	.reset
 .ok		move	#$4f41,(a3v_msg,a3)	;'O' 'A'
 		moveq	#2,d1
 		bsr	a3i_sendmsg
@@ -341,6 +343,14 @@ a3i_connect	movem.l	d1-d2/a0,-(a7)
 .done		moveq	#0,d0
 		bra	.end
 .full		moveq	#3,d0
+	;no connection: close stream A3_SID, pimhi.py may still accept the
+	;CONNECT later and would then be busy for other clients
+.reset		move.l	d0,d2
+		moveq	#A3_PKT_RESET,d0
+		moveq	#0,d1
+		bsr	a3i_send
+		bsr	a3i_flush
+		move.l	d2,d0
 .end		movem.l	(a7)+,d1-d2/a0
 		rts
 
@@ -577,7 +587,12 @@ a3i_poll	movem.l	d0-d4/a0-a1,-(a7)
 ; OUT:	d0 = 0 all sent, 1 ring full (Z flag set accordingly)
 
 a3i_pending	move.l	d1,-(a7)
-		btst	#A3PB_STOP,(a3v_pend,a3)
+	;stream closed by the Pi: nothing can be sent any more
+		tst.b	(a3v_dead,a3)
+		beq	.alive
+		clr.b	(a3v_pend,a3)
+		bra	.ok
+.alive		btst	#A3PB_STOP,(a3v_pend,a3)
 		beq	.restart
 		move.b	#$53,(a3v_msg,a3)	;'S'
 		moveq	#1,d1
@@ -611,16 +626,18 @@ a3i_pending	move.l	d1,-(a7)
 		bclr	#A3PB_VOLUME,(a3v_pend,a3)
 .query		btst	#A3PB_QUERY,(a3v_pend,a3)
 		beq	.ok
-		move.b	#$51,(a3v_msg,a3)	;'Q'
-		moveq	#1,d1
-		bsr	a3i_sendmsg
-		bne	.end
+	;'Y' before 'Q': an 'I' sent by pimhi.py before the 'Y' answer is
+	;ignored, the 'Q' makes it send 'I' again after the answer
 		tst.b	(a3v_newpi,a3)
-		beq	.queried
+		beq	.q
 		st	(a3v_yres,a3)
 		bsr	a3i_sendy
 		bne	.end
-.queried	bclr	#A3PB_QUERY,(a3v_pend,a3)
+.q		move.b	#$51,(a3v_msg,a3)	;'Q'
+		moveq	#1,d1
+		bsr	a3i_sendmsg
+		bne	.end
+		bclr	#A3PB_QUERY,(a3v_pend,a3)
 .ok		moveq	#0,d0
 .end		move.l	(a7)+,d1
 		tst.l	d0
@@ -632,7 +649,18 @@ a3i_pending	move.l	d1,-(a7)
 ; OUT:	d0 = ULONG WAUDIRQF_*
 
 a3i_feed	movem.l	d1-d3/a0-a1,-(a7)
-		bsr	a3i_pending
+	;stream closed by the Pi: the track can't be played to the end
+		tst.b	(a3v_dead,a3)
+		beq	.alive
+		clr.b	(a3v_pend,a3)
+		move	(a3v_state,a3),d0
+		beq	.none
+		cmp	#A3ST_FINISHED,d0
+		beq	.none
+		move	#A3ST_FINISHED,(a3v_state,a3)
+		moveq	#WAUDIRQF_FINISHED,d0
+		bra	.end
+.alive		bsr	a3i_pending
 		bne	.none			;control messages first
 	;after resume nothing is sent until the chunks in flight are known
 		tst.b	(a3v_yres,a3)
