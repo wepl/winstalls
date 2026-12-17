@@ -98,8 +98,8 @@ https://github.com/GT76a/a314-mhi (service pimhi for the Pi)
   are detected (WAUDINIT_NOHW); a314.device must use INT2 (default)
 - the tracks are decoded on the Pi by the service pimhi (pimhi.py, decoder
   mpg123/ffmpeg) and played on the sound card of the Pi, Paula stays free
-  for the installed program; the CM4 of the A314 has no analog output, in
-  practice a USB sound card is needed (any ALSA device, tested: CM108)
+  for the installed program; any ALSA device of the Pi can be used
+  (tested: USB sound card with CM108)
 - requires a314.device and a running a314d with the pimhi service on the Pi;
   no other program may have an open pimhi connection (then WAUDINIT_ERROR)
 - on init (OS alive) the driver finds the com area of a314.device, allocates
