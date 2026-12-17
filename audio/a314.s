@@ -10,6 +10,8 @@
 ;			 timeout, no long waits in the interrupt, movem copy
 ;		16.12.26 resume sends 'Y' before 'Q', RESET after a failed
 ;			 connect, track finished when the Pi closes the stream
+;		17.12.26 closed stream: FINISHED reported by the irq only,
+;			 a3v_dead cleared on connect
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
 ;  :Translator.	Barfly, Vasm
@@ -318,7 +320,8 @@ a3i_connect	movem.l	d1-d2/a0,-(a7)
 		beq	.ok
 		moveq	#2,d0
 		bra	.reset
-.ok		move	#$4f41,(a3v_msg,a3)	;'O' 'A'
+.ok		sf	(a3v_dead,a3)		;old EOS/RESET of stream 254
+		move	#$4f41,(a3v_msg,a3)	;'O' 'A'
 		moveq	#2,d1
 		bsr	a3i_sendmsg
 		bne	.full
@@ -809,8 +812,11 @@ a314_play	move.l	a3,-(a7)
 		bsr	a3i_ack
 		bsr	a3i_poll
 		bsr	a3i_restart		;'S' 'P' 'Y', ptr = start
+	;stream closed: FINISHED is reported by the next a314_irq
+		tst.b	(a3v_dead,a3)
+		bne	.end
 		bsr	a3i_feed
-		move.l	(a7)+,a3
+.end		move.l	(a7)+,a3
 		rts
 
 ;----------------------------------------
@@ -847,8 +853,10 @@ a314_resume	move.l	a3,-(a7)
 		clr	(a3v_infl,a3)
 		clr	(a3v_skipk,a3)
 .query		bset	#A3PB_QUERY,(a3v_pend,a3)
+		tst.b	(a3v_dead,a3)
+		bne	.end
 		bsr	a3i_feed
-		move.l	(a7)+,a3
+.end		move.l	(a7)+,a3
 		rts
 
 ;----------------------------------------
