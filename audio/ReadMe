@@ -110,11 +110,13 @@ https://github.com/GT76a/a314-mhi (service pimhi for the Pi)
 - during the game the packets are written directly into the com area, the
   Pi signals via INT2, the plugin reads the answers and sends the next 8 KB
   block
-- the A314TD keeps INT2 asserted only for about 1.3-1.9 s if nothing reads
-  its events, after that it raises no INT2 at all until they are read; if
-  the installed program masks PORTS longer than that the music stops until
-  the next level 2 interrupt from any other source (keyboard, CIA-A
-  timers), then it continues (a314.device uses a VERTB server for this)
+- the A314TD keeps INT2 asserted only for about 1.35 s if nothing reads
+  its events (2^28 cycles of the 200 MHz FPGA clock, block_timeout in
+  cmem.v of A314-500-HDL), after that it raises no INT2 at all until they
+  are read; if the installed program masks PORTS longer than that the
+  music stops until the next level 2 interrupt from any other source
+  (keyboard, CIA-A timers), then it continues (a314.device uses a VERTB
+  server for this)
 - packets for other A314 services (a314fs, network, ...) that arrive while
   the installed program runs are dropped, so these services may be out of
   sync afterwards (e.g. reconnect or restart them); best do not use them in
