@@ -91,7 +91,6 @@ A3_DEV_INTX		= 180		;struct Interrupt int_x_interrupt
 A3_DEV_INTNUM		= 202		;UWORD interrupt_number (2 or 6)
 A3_LVO_TRANSLATE	= -42		;TranslateAddressA314
 A3_MEMF_A314		= 1<<7		;MEMF_A314 of a314.h
-A3_MEMF			= A3_MEMF_A314|MEMF_CHIP|MEMF_PUBLIC
 A3_CHUNK		= 8192
 A3_MAXFLIGHT		= 2
 A3_SPIN			= 20000		;init/exit: max ring polls for room
@@ -118,11 +117,11 @@ A3PB_QUERY		= 3		;'Q' 'Y' after resume
 		ULONG	a3v_st0			;A314 address of buffer 0
 		ULONG	a3v_st1			;A314 address of buffer 1
 		APTR	a3v_start		;audio data
-		APTR	a3v_end
-		APTR	a3v_ptr
+		APTR	a3v_end			;end of audio data
+		APTR	a3v_ptr			;next data to send
 		ULONG	a3v_flags		;WHDLAUDF_*
-		ULONG	a3v_frames		;init only: frame counter
-		ULONG	a3v_lastv
+		UWORD	a3v_frames		;init only: frame counter
+		UWORD	a3v_lastv		;init only: last raster line
 		ULONG	a3v_spin		;max ring polls for room
 		UWORD	a3v_state		;A3ST_*
 		UWORD	a3v_infl		;chunks in flight
@@ -138,18 +137,18 @@ A3PB_QUERY		= 3		;'Q' 'Y' after resume
 		UBYTE	a3v_ytok		;last 'Y' token sent
 		UBYTE	a3v_ywait		;awaited 'Y' token, 0 = none
 		UBYTE	a3v_yres		;<>0 'Y' answer sets infl
-		UBYTE	a3v_pad
+		ALIGNLONG
 		STRUCT	a3v_msg,8		;outgoing message
 		STRUCT	a3v_mem,(3*3+1)*4	;memory list for WHDLoad
 	;statistics, traced on exit
-		ULONG	a3v_plays
+		ULONG	a3v_plays		;calls of a314_play
 		ULONG	a3v_irqs		;INT2 with A314 events
-		ULONG	a3v_chunks
-		ULONG	a3v_acks
-		ULONG	a3v_idles
+		ULONG	a3v_chunks		;chunks sent
+		ULONG	a3v_acks		;'K' received
+		ULONG	a3v_idles		;'I' received
 		ULONG	a3v_full		;send failed, ring full
 		ULONG	a3v_other		;dropped, other streams
-		ULONG	a3v_resumes
+		ULONG	a3v_resumes		;calls of a314_resume
 		LABEL	a3v_SIZEOF
 
 	IFLT VARS_SIZEOF-a3v_SIZEOF
@@ -184,9 +183,8 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = trace args
 		lea	(DeviceList,a6),a0
 		lea	(a314_devname,pc),a1
 		jsr	(_LVOFindName,a6)
+		jsr	(_LVOPermit,a6)		;preserves all registers
 		move.l	d0,(a3v_dev,a3)
-		jsr	(_LVOPermit,a6)
-		move.l	(a3v_dev,a3),d0
 		beq	.nohw
 	;only the trapdoor model (a314-td.device: A314-500, A314-600) has this
 	;layout, all models use the same name and id string: the int_x
@@ -213,7 +211,7 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = trace args
 		bsr	_trace
 	;staging buffers
 		move.l	#2*A3_CHUNK,d0
-		move.l	#A3_MEMF,d1
+		move.l	#A3_MEMF_A314|MEMF_CHIP|MEMF_PUBLIC,d1
 		jsr	(_LVOAllocMem,a6)
 		move.l	d0,(a3v_stage,a3)
 		beq	.nomem
@@ -228,7 +226,7 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = trace args
 		move.l	d0,(a3v_st1,a3)
 	;connect with interrupts off, a314.device must not see the answers
 		jsr	(_LVODisable,a6)
-		bsr	a3i_connect
+		bsr	a314i_connect
 		move.l	d0,d7
 		jsr	(_LVOEnable,a6)
 		tst.l	d7
@@ -237,20 +235,19 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = trace args
 		lea	(a3v_mem,a3),a1
 		move.l	#A3_CP,(a1)+
 		move.l	#A3_CP+$3f,(a1)+
-		moveq	#WAUDMEM_NCS,d0
-		move.l	d0,(a1)+
-		move.l	(a3v_ca,a3),d0
-		move.l	d0,(a1)+
-		add.l	#A3_CA_SIZE-1,d0
-		move.l	d0,(a1)+
-		moveq	#WAUDMEM_NC,d0
-		move.l	d0,(a1)+
-		move.l	(a3v_stage,a3),d0
-		move.l	d0,(a1)+
-		add.l	#2*A3_CHUNK-1,d0
-		move.l	d0,(a1)+
-		moveq	#WAUDMEM_NC,d0
-		move.l	d0,(a1)+
+		moveq	#WAUDMEM_NCS,d1
+		move.l	d1,(a1)+
+		move.l	(a3v_ca,a3),a0
+		move.l	a0,(a1)+
+		add	#A3_CA_SIZE-1,a0
+		move.l	a0,(a1)+
+		moveq	#WAUDMEM_NC,d1
+		move.l	d1,(a1)+
+		move.l	(a3v_stage,a3),a0
+		move.l	a0,(a1)+
+		add	#2*A3_CHUNK-1,a0
+		move.l	a0,(a1)+
+		move.l	d1,(a1)+
 		clr.l	(a1)
 		moveq	#0,d0
 		move.b	(a3v_newpi,a3),d0
@@ -268,16 +265,15 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = trace args
 		lea	(a314_trc_noconn,pc),a0
 		move.l	a7,a1
 		bsr	_trace
-		bsr	a3i_free
+		bsr	a314i_free
 		cmp.l	#1,d7
 		beq	.nohwq
 		lea	(a314_err_conn,pc),a0
-		moveq	#WAUDINIT_ERROR,d0
+.error		moveq	#WAUDINIT_ERROR,d0
 		bra	.end
-.nomem		bsr	a3i_free
+.nomem		bsr	a314i_free
 		lea	(a314_err_mem,pc),a0
-		moveq	#WAUDINIT_ERROR,d0
-		bra	.end
+		bra	.error
 .int6		lea	(a314_trc_int6,pc),a0
 		bra	.nohwt
 .model		lea	(a314_trc_model,pc),a0
@@ -294,25 +290,25 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = trace args
 ; called from init with interrupts disabled (custom registers may be read)
 ; IN:	a3 = APTR vars
 ; OUT:	d0 = 0 ok, 1 no answer, 2 refused, 3 ring full
-a3i_connect	movem.l	d1-d2/a0,-(a7)
-		bsr	a3i_poll		;drop leftovers
+a314i_connect	movem.l	d1-d2/a0,-(a7)
+		bsr	a314i_poll		;drop leftovers
 		moveq	#A3_PKT_RESET,d0	;a314d quits on stale 254
 		moveq	#0,d1
-		bsr	a3i_send
+		bsr	a314i_send
 		bne	.full
 		moveq	#A3_PKT_CONNECT,d0
 		moveq	#5,d1
 		lea	(a314_srvname,pc),a0
-		bsr	a3i_send
+		bsr	a314i_send
 		bne	.full
-		bsr	a3i_flush
-		clr.l	(a3v_frames,a3)
-.wait		bsr	a3i_poll
-		bsr	a3i_flush
+		bsr	a314i_flush
+		clr	(a3v_frames,a3)
+.wait		bsr	a314i_poll
+		bsr	a314i_flush
 		move.b	(a3v_conn,a3),d0
 		bne	.answer
-		bsr	a3i_tick
-		cmp.l	#A3_CONNFRAMES,(a3v_frames,a3)
+		bsr	a314i_tick
+		cmp	#A3_CONNFRAMES,(a3v_frames,a3)
 		blo	.wait
 		moveq	#1,d0
 		bra	.reset
@@ -321,26 +317,26 @@ a3i_connect	movem.l	d1-d2/a0,-(a7)
 		moveq	#2,d0
 		bra	.reset
 .ok		sf	(a3v_dead,a3)		;old EOS/RESET of stream 254
-		move	#$4f41,(a3v_msg,a3)	;'O' 'A'
+		move	#"OA",(a3v_msg,a3)
 		moveq	#2,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.full
-		move.b	#$56,(a3v_msg,a3)	;'V' 100
+		move.b	#"V",(a3v_msg,a3)
 		move.b	#100,(a3v_msg+1,a3)
 		moveq	#2,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.full
 	;does pimhi.py know 'Y'? (older versions only log a warning)
-		bsr	a3i_sendy
+		bsr	a314i_sendy
 		bne	.full
-		bsr	a3i_flush
-		clr.l	(a3v_frames,a3)
-.ywait		bsr	a3i_poll
-		bsr	a3i_flush
+		bsr	a314i_flush
+		clr	(a3v_frames,a3)
+.ywait		bsr	a314i_poll
+		bsr	a314i_flush
 		tst.b	(a3v_newpi,a3)
 		bne	.done
-		bsr	a3i_tick
-		cmp.l	#A3_SYNCFRAMES,(a3v_frames,a3)
+		bsr	a314i_tick
+		cmp	#A3_SYNCFRAMES,(a3v_frames,a3)
 		blo	.ywait
 		clr.b	(a3v_ywait,a3)		;old pimhi.py
 .done		moveq	#0,d0
@@ -351,27 +347,28 @@ a3i_connect	movem.l	d1-d2/a0,-(a7)
 .reset		move.l	d0,d2
 		moveq	#A3_PKT_RESET,d0
 		moveq	#0,d1
-		bsr	a3i_send
-		bsr	a3i_flush
+		bsr	a314i_send
+		bsr	a314i_flush
 		move.l	d2,d0
 .end		movem.l	(a7)+,d1-d2/a0
 		rts
 
-; frame counter for the connect timeout (init only)
-a3i_tick	move.l	d0,-(a7)
+; count frames via raster position, for the connect timeouts (init only,
+; interrupts are disabled)
+a314i_tick	move.l	d0,-(a7)
 		move.l	($dff004),d0
 		lsr.l	#8,d0
-		and.l	#$1ff,d0
-		cmp.l	(a3v_lastv,a3),d0
+		and	#$1ff,d0
+		cmp	(a3v_lastv,a3),d0
 		bhs	.same
-		addq.l	#1,(a3v_frames,a3)
-.same		move.l	d0,(a3v_lastv,a3)
+		addq	#1,(a3v_frames,a3)
+.same		move	d0,(a3v_lastv,a3)
 		move.l	(a7)+,d0
 		rts
 
 ; free the staging buffers (operating system active)
 ; IN:	a3 = APTR vars
-a3i_free	movem.l	d0-d1/a0-a1/a6,-(a7)
+a314i_free	movem.l	d0-d1/a0-a1/a6,-(a7)
 		move.l	(a3v_stage,a3),d0
 		beq	.end
 		move.l	d0,a1
@@ -387,16 +384,16 @@ a3i_free	movem.l	d0-d1/a0-a1/a6,-(a7)
 ; all routines: IN a3 = APTR vars, registers preserved except d0
 
 ; send the events collected in a3v_revents to the Pi
-a3i_flush	move.l	d0,-(a7)
+a314i_flush	move.l	d0,-(a7)
 		move.b	(a3v_revents,a3),d0
 		beq	.end
 		clr.b	(a3v_revents,a3)
-		bsr	a3i_cmemw_rev
+		bsr	a314i_cmemw_rev
 .end		move.l	(a7)+,d0
 		rts
 
 ; write d0.b into CMEM R_EVENTS
-a3i_cmemw_rev	movem.l	d1-d2/a0,-(a7)
+a314i_cmemw_rev	movem.l	d1-d2/a0,-(a7)
 		lea	(A3_CP),a0
 		move.b	(A3_NIB_REGD,a0),d1
 		and.b	#15,d1
@@ -410,7 +407,7 @@ a3i_cmemw_rev	movem.l	d1-d2/a0,-(a7)
 
 ; read and clear CMEM A_EVENTS, keep A_ENABLE = A_EVENT_R2A_TAIL
 ; OUT: d0 = events & enable (0 = interrupt not from the A314)
-a3i_ack		movem.l	d1-d2/a0,-(a7)
+a314i_ack	movem.l	d1-d2/a0,-(a7)
 		lea	(A3_CP),a0
 		move.b	(A3_NIB_REGD,a0),d1
 		and.b	#15,d1
@@ -426,24 +423,24 @@ a3i_ack		movem.l	d1-d2/a0,-(a7)
 		rts
 
 ; send v_msg as PKT_DATA, d1 = length
-a3i_sendmsg	move.l	a0,-(a7)
+a314i_sendmsg	move.l	a0,-(a7)
 		moveq	#A3_PKT_DATA,d0
 		lea	(a3v_msg,a3),a0
-		bsr	a3i_send
+		bsr	a314i_send
 		move.l	(a7)+,a0
 		tst.l	d0
 		rts
 
 ; send 'Y' with a new token, the answer is awaited in a3v_ywait
 ; OUT: d0 = 0 ok, 1 ring full (Z flag set accordingly)
-a3i_sendy	move.l	d1,-(a7)
+a314i_sendy	move.l	d1,-(a7)
 		addq.b	#1,(a3v_ytok,a3)
 		bne	.tok
 		addq.b	#1,(a3v_ytok,a3)	;0 means "nothing awaited"
-.tok		move.b	#$59,(a3v_msg,a3)	;'Y'
+.tok		move.b	#"Y",(a3v_msg,a3)
 		move.b	(a3v_ytok,a3),(a3v_msg+1,a3)
 		moveq	#2,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.end
 		move.b	(a3v_ytok,a3),(a3v_ywait,a3)
 .end		move.l	(a7)+,d1
@@ -454,7 +451,7 @@ a3i_sendy	move.l	d1,-(a7)
 ; times (A3_SPIN in init/exit, A3_SPINIRQ in the game)
 ; IN:	d0.b = type, d1 = payload length, a0 = payload
 ; OUT:	d0 = 0 ok, 1 ring full (Z flag set accordingly)
-a3i_send	movem.l	d1-d5/a0-a2,-(a7)
+a314i_send	movem.l	d1-d5/a0-a2,-(a7)
 		move.l	(a3v_ca,a3),a1
 		move.l	(a3v_spin,a3),d5
 .room		moveq	#0,d2
@@ -469,8 +466,8 @@ a3i_send	movem.l	d1-d5/a0-a2,-(a7)
 		add.l	d1,d4
 		cmp.l	d4,d3
 		bhs	.put
-		bsr	a3i_poll
-		bsr	a3i_flush
+		bsr	a314i_poll
+		bsr	a314i_flush
 		subq.l	#1,d5
 		bne	.room
 		addq.l	#1,(a3v_full,a3)
@@ -497,7 +494,7 @@ a3i_send	movem.l	d1-d5/a0-a2,-(a7)
 		rts
 
 ; handle everything in the r2a ring
-a3i_poll	movem.l	d0-d4/a0-a1,-(a7)
+a314i_poll	movem.l	d0-d4/a0-a1,-(a7)
 		move.l	(a3v_ca,a3),a1
 .pkt		moveq	#0,d0
 		move.b	(A3_CA_R2A_HEAD,a1),d0
@@ -526,7 +523,7 @@ a3i_poll	movem.l	d0-d4/a0-a1,-(a7)
 		bne	.eos
 		moveq	#0,d4
 		move.b	d0,d4
-		cmp.b	#$59,(a0,d4.w)		;'Y' tok n
+		cmp.b	#"Y",(a0,d4.w)		;tok n
 		bne	.bytes
 		cmp	#3,d1
 		blo	.skip
@@ -550,7 +547,7 @@ a3i_poll	movem.l	d0-d4/a0-a1,-(a7)
 .bytes		move	d1,d2
 		bra	.bnext
 .byte		move.b	(a0,d4.w),d3
-		cmp.b	#$4b,d3			;'K'
+		cmp.b	#"K",d3
 		bne	.idle
 		addq.l	#1,(a3v_acks,a3)
 		tst	(a3v_skipk,a3)
@@ -561,7 +558,7 @@ a3i_poll	movem.l	d0-d4/a0-a1,-(a7)
 		beq	.bnext1
 		subq	#1,(a3v_infl,a3)
 		bra	.bnext1
-.idle		cmp.b	#$49,d3			;'I'
+.idle		cmp.b	#"I",d3
 		bne	.bnext1
 		addq.l	#1,(a3v_idles,a3)
 	;an 'I' before the answer of the 'Y' sent with 'S' 'P' belongs to the
@@ -589,7 +586,7 @@ a3i_poll	movem.l	d0-d4/a0-a1,-(a7)
 ; IN:	a3 = APTR vars
 ; OUT:	d0 = 0 all sent, 1 ring full (Z flag set accordingly)
 
-a3i_pending	move.l	d1,-(a7)
+a314i_pending	move.l	d1,-(a7)
 	;stream closed by the Pi: nothing can be sent any more
 		tst.b	(a3v_dead,a3)
 		beq	.alive
@@ -597,34 +594,34 @@ a3i_pending	move.l	d1,-(a7)
 		bra	.ok
 .alive		btst	#A3PB_STOP,(a3v_pend,a3)
 		beq	.restart
-		move.b	#$53,(a3v_msg,a3)	;'S'
+		move.b	#"S",(a3v_msg,a3)
 		moveq	#1,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.end
 		bclr	#A3PB_STOP,(a3v_pend,a3)
 .restart	btst	#A3PB_RESTART,(a3v_pend,a3)
 		beq	.volume
 	;'S' 'P' 'Y', if only a part is sent all is sent again later ('S' and
 	;'P' may be repeated, no data is sent in between)
-		move.b	#$53,(a3v_msg,a3)	;'S'
+		move.b	#"S",(a3v_msg,a3)
 		moveq	#1,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.end
-		move.b	#$50,(a3v_msg,a3)	;'P'
+		move.b	#"P",(a3v_msg,a3)
 		moveq	#1,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.end
 		tst.b	(a3v_newpi,a3)
 		beq	.restarted
-		bsr	a3i_sendy
+		bsr	a314i_sendy
 		bne	.end
 .restarted	bclr	#A3PB_RESTART,(a3v_pend,a3)
 .volume		btst	#A3PB_VOLUME,(a3v_pend,a3)
 		beq	.query
-		move.b	#$56,(a3v_msg,a3)	;'V'
+		move.b	#"V",(a3v_msg,a3)
 		move.b	(a3v_vol,a3),(a3v_msg+1,a3)
 		moveq	#2,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.end
 		bclr	#A3PB_VOLUME,(a3v_pend,a3)
 .query		btst	#A3PB_QUERY,(a3v_pend,a3)
@@ -634,11 +631,11 @@ a3i_pending	move.l	d1,-(a7)
 		tst.b	(a3v_newpi,a3)
 		beq	.q
 		st	(a3v_yres,a3)
-		bsr	a3i_sendy
+		bsr	a314i_sendy
 		bne	.end
-.q		move.b	#$51,(a3v_msg,a3)	;'Q'
+.q		move.b	#"Q",(a3v_msg,a3)
 		moveq	#1,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.end
 		bclr	#A3PB_QUERY,(a3v_pend,a3)
 .ok		moveq	#0,d0
@@ -651,7 +648,7 @@ a3i_pending	move.l	d1,-(a7)
 ; IN:	a3 = APTR vars
 ; OUT:	d0 = ULONG WAUDIRQF_*
 
-a3i_feed	movem.l	d1-d3/a0-a1,-(a7)
+a314i_feed	movem.l	d1-d3/a0-a1,-(a7)
 	;stream closed by the Pi: the track can't be played to the end
 		tst.b	(a3v_dead,a3)
 		beq	.alive
@@ -663,7 +660,7 @@ a3i_feed	movem.l	d1-d3/a0-a1,-(a7)
 		move	#A3ST_FINISHED,(a3v_state,a3)
 		moveq	#WAUDIRQF_FINISHED,d0
 		bra	.end
-.alive		bsr	a3i_pending
+.alive		bsr	a314i_pending
 		bne	.none			;control messages first
 	;after resume nothing is sent until the chunks in flight are known
 		tst.b	(a3v_yres,a3)
@@ -684,7 +681,7 @@ a3i_feed	movem.l	d1-d3/a0-a1,-(a7)
 		moveq	#WAUDIRQF_FINISHED,d0
 		bra	.end
 	;loop: new decoder run from the start
-.restart	bsr	a3i_restart
+.restart	bsr	a314i_restart
 		bne	.none
 		bra	.loop
 
@@ -705,7 +702,7 @@ a3i_feed	movem.l	d1-d3/a0-a1,-(a7)
 		beq	.slot
 		add.l	#A3_CHUNK,a1
 		move.l	(a3v_st1,a3),d3
-.slot		move.b	#$44,(a3v_msg,a3)	;'D'
+.slot		move.b	#"D",(a3v_msg,a3)
 		move.b	d3,(a3v_msg+4,a3)
 		lsr.l	#8,d3
 		move.b	d3,(a3v_msg+3,a3)
@@ -717,9 +714,9 @@ a3i_feed	movem.l	d1-d3/a0-a1,-(a7)
 		move	d2,d0
 		lsr	#8,d0
 		move.b	d0,(a3v_msg+5,a3)
-		bsr	a3i_copy
+		bsr	a314i_copy
 		moveq	#7,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		bne	.none			;ring full: try again later
 		add.l	d2,(a3v_ptr,a3)
 		not.b	(a3v_slot,a3)
@@ -728,14 +725,14 @@ a3i_feed	movem.l	d1-d3/a0-a1,-(a7)
 		sf	(a3v_idle,a3)
 		bra	.loop
 .none		moveq	#0,d0
-.end		bsr	a3i_flush
+.end		bsr	a314i_flush
 		movem.l	(a7)+,d1-d3/a0-a1
 		rts
 
 ; copy a chunk into a staging buffer, 32 bytes per movem
 ; (data and buffers are long aligned, length multiple of 4)
 ; IN:	d2 = ULONG length, a0 = APTR source, a1 = APTR destination
-a3i_copy	movem.l	d0/d3-d7/a0-a2/a4-a5,-(a7)
+a314i_copy	movem.l	d0/d3-d7/a0-a2/a4-a5,-(a7)
 		move.l	d2,d0
 		lsr.l	#5,d0
 		bra	.bnext
@@ -754,8 +751,8 @@ a3i_copy	movem.l	d0/d3-d7/a0-a2/a4-a5,-(a7)
 
 ; stop the decoder on the Pi and start the stream again from the beginning
 ; IN:	a3 = APTR vars
-; OUT:	d0 = 0 sent, 1 ring full (sent later by a3i_feed)
-a3i_restart	move.l	d1,-(a7)
+; OUT:	d0 = 0 sent, 1 ring full (sent later by a314i_feed)
+a314i_restart	move.l	d1,-(a7)
 		move	(a3v_infl,a3),d0
 		add	d0,(a3v_skipk,a3)	;their 'K' come after 'S'
 		clr	(a3v_infl,a3)
@@ -764,7 +761,7 @@ a3i_restart	move.l	d1,-(a7)
 		move	#A3ST_PLAY,(a3v_state,a3)
 		bclr	#A3PB_STOP,(a3v_pend,a3)
 		bset	#A3PB_RESTART,(a3v_pend,a3)
-		bsr	a3i_pending
+		bsr	a314i_pending
 		move.l	(a7)+,d1
 		tst.l	d0
 		rts
@@ -777,16 +774,16 @@ a314_exit	movem.l	d1/a3/a6,-(a7)		;d1 = stack space
 		move.l	#A3_SPIN,(a3v_spin,a3)
 		move.l	(4),a6
 		jsr	(_LVODisable,a6)
-		bsr	a3i_poll
-		move.b	#$53,(a3v_msg,a3)	;'S'
+		bsr	a314i_poll
+		move.b	#"S",(a3v_msg,a3)
 		moveq	#1,d1
-		bsr	a3i_sendmsg
+		bsr	a314i_sendmsg
 		moveq	#A3_PKT_RESET,d0
 		moveq	#0,d1
-		bsr	a3i_send
-		bsr	a3i_flush
+		bsr	a314i_send
+		bsr	a314i_flush
 		jsr	(_LVOEnable,a6)
-		bsr	a3i_free
+		bsr	a314i_free
 		lea	(a3v_plays,a3),a1
 		lea	(a314_trc_stat,pc),a0
 		bsr	_trace
@@ -809,13 +806,13 @@ a314_play	move.l	a3,-(a7)
 		move.l	a0,(a3v_end,a3)
 		move.l	d1,(a3v_flags,a3)
 	;a314.device may have left A_ENABLE cleared when the OS was killed
-		bsr	a3i_ack
-		bsr	a3i_poll
-		bsr	a3i_restart		;'S' 'P' 'Y', ptr = start
+		bsr	a314i_ack
+		bsr	a314i_poll
+		bsr	a314i_restart		;'S' 'P' 'Y', ptr = start
 	;stream closed: FINISHED is reported by the next a314_irq
 		tst.b	(a3v_dead,a3)
 		bne	.end
-		bsr	a3i_feed
+		bsr	a314i_feed
 .end		move.l	(a7)+,a3
 		rts
 
@@ -830,8 +827,8 @@ a314_stop	move.l	a3,-(a7)
 		clr	(a3v_state,a3)
 		bclr	#A3PB_RESTART,(a3v_pend,a3)
 		bset	#A3PB_STOP,(a3v_pend,a3)
-		bsr	a3i_pending
-		bsr	a3i_flush
+		bsr	a314i_pending
+		bsr	a314i_flush
 		move.l	(a7)+,a3
 		rts
 
@@ -846,8 +843,8 @@ a314_suspend	rts
 a314_resume	move.l	a3,-(a7)
 		lea	(_vars,pc),a3
 		addq.l	#1,(a3v_resumes,a3)
-		bsr	a3i_ack			;A_ENABLE for us again
-		bsr	a3i_poll
+		bsr	a314i_ack		;A_ENABLE for us again
+		bsr	a314i_poll
 		tst.b	(a3v_newpi,a3)
 		bne	.query
 		clr	(a3v_infl,a3)
@@ -855,7 +852,7 @@ a314_resume	move.l	a3,-(a7)
 .query		bset	#A3PB_QUERY,(a3v_pend,a3)
 		tst.b	(a3v_dead,a3)
 		bne	.end
-		bsr	a3i_feed
+		bsr	a314i_feed
 .end		move.l	(a7)+,a3
 		rts
 
@@ -872,8 +869,8 @@ a314_volume	movem.l	d1/a3,-(a7)
 		lsr.l	d1,d0
 		move.b	d0,(a3v_vol,a3)
 		bset	#A3PB_VOLUME,(a3v_pend,a3)
-		bsr	a3i_pending
-		bsr	a3i_flush
+		bsr	a314i_pending
+		bsr	a314i_flush
 		movem.l	(a7)+,d1/a3
 		rts
 
@@ -883,12 +880,12 @@ a314_volume	movem.l	d1/a3,-(a7)
 
 a314_irq	move.l	a3,-(a7)
 		lea	(_vars,pc),a3
-		bsr	a3i_ack
+		bsr	a314i_ack
 		tst.l	d0
 		beq	.notours
 		addq.l	#1,(a3v_irqs,a3)
-.notours	bsr	a3i_poll
-		bsr	a3i_feed
+.notours	bsr	a314i_poll
+		bsr	a314i_feed
 		move.l	(a7)+,a3
 		rts
 
@@ -897,15 +894,13 @@ a314_irq	move.l	a3,-(a7)
 a314_name	dc.b	"A314TD (pimhi)",0
 a314_devname	dc.b	"a314.device",0
 a314_srvname	dc.b	"pimhi",0
-a314_trc_nodev	dc.b	"A314: a314.device not running",0
-a314_trc_model	dc.b	"A314: only A314-500/600 (a314-td.device)",0
+a314_trc_nodev	dc.b	"A314: a314.device not loaded",0
+a314_trc_model	dc.b	"A314: a314.device is not started or not for A314-500/600",0
 a314_trc_int6	dc.b	"A314: a314.device uses INT6, INT2 is needed",0
 a314_trc_ca	dc.b	"A314: com area at $%lx",0
 a314_trc_ok	dc.b	"A314: connected to pimhi, sync=%ld",0
-a314_trc_noconn	dc.b	"A314: pimhi connect failed (%ld: 1 no answer,"
-		dc.b	" 2 refused, 3 ring full)",0
-a314_trc_stat	dc.b	"A314: plays=%ld irqs=%ld chunks=%ld acks=%ld"
-		dc.b	" idles=%ld full=%ld other=%ld resumes=%ld",0
-a314_err_conn	dc.b	"A314: pimhi.py on the Pi is busy",0
-a314_err_mem	dc.b	"A314: no free A314 memory",0
+a314_trc_noconn	dc.b	"A314: pimhi connect failed (%ld: 1 no answer, 2 refused, 3 ring full)",0
+a314_trc_stat	dc.b	"A314: plays=%ld irqs=%ld chunks=%ld acks=%ld idles=%ld full=%ld other=%ld resumes=%ld",0
+a314_err_conn	dc.b	"A314: connection to pimhi failed (in use or not configured on the Pi)",0
+a314_err_mem	dc.b	"A314: not enough free A314 memory (16 KB needed)",0
 	EVEN

@@ -8,7 +8,7 @@
 ;		18.10.26 AmiGUS driver moved to amigus.s, common variable area _vars,
 ;			 driver functions copied into the header instead of dispatching
 ;		11.12.26 V1.1: ZZ9000AX driver added (zz9000.s, by Dimitris Panokostas)
-;		11.12.26 A314TD driver added (a314.s)
+;		18.12.26 V1.2: A314TD driver added (a314.s, by GT76)
 ;  :Requires.	WHDLoad 21+
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -95,7 +95,7 @@ _base		WAUD_HEADER
 	ENDC
 
 		dc.b	"$VER: "
-_name		dc.b	"WHDLoad.Audio 1.1 "
+_name		dc.b	"WHDLoad.Audio 1.2 "
 	INCBIN	".date"
 		dc.b	0
 _trc_probe	dc.b	"audio: probing for %s",0
