@@ -28,8 +28,9 @@
 ;   'D' addr.l len.w = chunk in A314 memory, 'Y' tok = sync;
 ;   answers 'K' (chunk taken), 'I' (everything played out),
 ;   'Y' tok n = all commands before are done, n chunks are not acked yet
-; - init (operating system active): the stream is connected with interrupts
-;   disabled, so that a314.device does not see the answers
+; - init (operating system active): the stream is connected with
+;   multitasking disabled, so that the task of a314.device does not see
+;   the answers
 ; - the Pi raises INT2 when it writes into the r2a ring (A_ENABLE =
 ;   A_EVENT_R2A_TAIL), WHDLoad calls a314_irq; a314.device clears A_ENABLE
 ;   in its interrupt server, so the driver sets it again on play, resume and
@@ -224,11 +225,12 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = trace args
 		beq	.nomem
 		add.l	#A3_CHUNK,d0
 		move.l	d0,(a3v_st1,a3)
-	;connect with interrupts off, a314.device must not see the answers
-		jsr	(_LVODisable,a6)
+	;connect with multitasking off, the task of a314.device must not see
+	;the answers (its interrupt server only signals the task)
+		jsr	(_LVOForbid,a6)
 		bsr	a314i_connect
 		move.l	d0,d7
-		jsr	(_LVOEnable,a6)
+		jsr	(_LVOPermit,a6)
 		tst.l	d7
 		bne	.noconn
 	;memory list: clock port, com area, staging buffers
@@ -287,7 +289,7 @@ a314_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = trace args
 
 ; connect stream A3_SID to pimhi, output = sound card of the Pi, then check
 ; whether pimhi.py answers 'Y'
-; called from init with interrupts disabled (custom registers may be read)
+; called from init with multitasking disabled (Forbid), must not Wait()
 ; IN:	a3 = APTR vars
 ; OUT:	d0 = 0 ok, 1 no answer, 2 refused, 3 ring full
 a314i_connect	movem.l	d1-d2/a0,-(a7)
@@ -354,7 +356,7 @@ a314i_connect	movem.l	d1-d2/a0,-(a7)
 		rts
 
 ; count frames via raster position, for the connect timeouts (init only,
-; interrupts are disabled)
+; multitasking is disabled)
 a314i_tick	move.l	d0,-(a7)
 		move.l	($dff004),d0
 		lsr.l	#8,d0
@@ -773,7 +775,7 @@ a314_exit	movem.l	d1/a3/a6,-(a7)		;d1 = stack space
 		lea	(_vars,pc),a3
 		move.l	#A3_SPIN,(a3v_spin,a3)
 		move.l	(4),a6
-		jsr	(_LVODisable,a6)
+		jsr	(_LVOForbid,a6)
 		bsr	a314i_poll
 		move.b	#"S",(a3v_msg,a3)
 		moveq	#1,d1
@@ -782,7 +784,7 @@ a314_exit	movem.l	d1/a3/a6,-(a7)		;d1 = stack space
 		moveq	#0,d1
 		bsr	a314i_send
 		bsr	a314i_flush
-		jsr	(_LVOEnable,a6)
+		jsr	(_LVOPermit,a6)
 		bsr	a314i_free
 		lea	(a3v_plays,a3),a1
 		lea	(a314_trc_stat,pc),a0

@@ -105,7 +105,7 @@ https://github.com/GT76a/a314-mhi (service pimhi for the Pi)
   no other program may have an open pimhi connection (then WAUDINIT_ERROR)
 - on init (OS alive) the driver finds the com area of a314.device, allocates
   2x8 KB of A314 memory (MEMF_A314, freed in waud_exit, listed in waud_mem)
-  and connects to pimhi with its own stream id 254 while interrupts are
+  and connects to pimhi with its own stream id 254 while multitasking is
   disabled; if pimhi does not answer within 5 s (Pi not ready) the plugin
   returns WAUDINIT_NOHW and the game runs without music
 - during the game the packets are written directly into the com area, the
