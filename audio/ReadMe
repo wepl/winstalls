@@ -95,7 +95,8 @@ https://github.com/GT76a/a314-mhi (service pimhi for the Pi)
 - supported: the trapdoor models of the A314 (a314-td.device): A314-500
   (tested on an A500+), A314-600 (same device driver, untested); the front
   expansion (A314-1000) and clockport (A314-cp) models are not supported and
-  are detected (WAUDINIT_NOHW); a314.device must use INT2 (default)
+  are detected (WAUDINIT_NOHW); a314.device must use INT2 (default) and
+  the optional INT2 cable of the A314 must be connected
 - the tracks are decoded on the Pi by the service pimhi (pimhi.py, decoder
   mpg123/ffmpeg) and played on the sound card of the Pi, Paula stays free
   for the installed program; any ALSA device of the Pi can be used
