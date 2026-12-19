@@ -5,6 +5,7 @@
 ;  :History.	07.12.26 created
 ;		09.12.26 base volume from ENV:Amiblaster/CDVolume
 ;		13.12.26 fed from the card interrupt (INT6) via WAUDF_INT6
+;		20.12.26 WAUDIRQF_HANDLED returned, WAUDF_INT6 is in whdaudio.i
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
 ;  :Translator.	Barfly, Vasm
@@ -59,7 +60,7 @@ ABCB_WANT		= 0		;fifo wants data
 
 ABL_FIFO_WORDS		= 6144
 ABL_CHUNK		= 256		;words written while ABCB_WANT is set
-ABL_IRQMAX		= 2048		;max words per level 2 interrupt
+ABL_IRQMAX		= 2048		;max words per level 6 interrupt
 ABL_ENDFILLBYTES	= 12288		;end fill bytes after stream (FLAC requires 12288)
 ABL_CANCELFILL		= 2052		;end fill bytes before SM_CANCEL
 ABL_CANCELBLOCKS	= 2048/32	;max 32 byte blocks until SM_CANCEL is cleared
@@ -92,15 +93,11 @@ ABST_PLAY		= 1		;audio data are fed
 ABST_ENDFILL		= 2		;end fill bytes are fed
 ABST_FINISHED		= 3		;everything fed
 
-	;cpu (for writing the write protected VBR table of WHDLoad)
 	IFND LVO_DOS_I
 	INCLUDE	lvo/dos.i
 	ENDC
 	IFND GVF_GLOBAL_ONLY
 GVF_GLOBAL_ONLY		= $100		;dos/var.i
-	ENDC
-	IFND WAUDF_INT6
- BITDEF WAUD,INT6,0	;proposed: waud_irq is called on level 6 interrupts
 	ENDC
 
 	STRUCTURE	AmiblasterVars,0
@@ -466,6 +463,8 @@ amiblaster_volume
 ; the threshold ("wants data"), the interrupt is acknowledged by filling the
 ; fifo; at most ABL_IRQMAX words are written per call, if the card still
 ; wants data afterwards it raises the interrupt again
+; WAUDIRQF_HANDLED is returned if the card has caused the interrupt, WHDLoad
+; then does not call the interrupt handler of the installed program
 ; IN:	-
 ; OUT:	d0 = ULONG WAUDIRQF_*
 
@@ -484,7 +483,8 @@ amiblaster_irq	movem.l	d2/a3,-(a7)
 		beq	.nofin
 		bsr	abi_irqoff		;everything fed, disable card interrupt
 		moveq	#WAUDIRQF_FINISHED,d0
-.nofin		cmp.l	#ABL_IRQMAX,d2
+.nofin		or	#WAUDIRQF_HANDLED,d0
+		cmp.l	#ABL_IRQMAX,d2
 		beq	.end			;nothing written
 		addq.l	#1,(abv_feeds,a3)
 		tst.l	d2
