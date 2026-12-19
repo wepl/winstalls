@@ -9,7 +9,7 @@
 ;			 driver functions copied into the header instead of dispatching
 ;		11.12.26 V1.1: ZZ9000AX driver added (zz9000.s, by Dimitris Panokostas)
 ;		18.12.26 V1.2: A314TD driver added (a314.s, by GT76)
-;		19.12.26 Amiblaster CP driver added (amiblaster.s, by GT76)
+;		20.12.26 V1.3: Amiblaster CP driver added (amiblaster.s, by GT76)
 ;  :Requires.	WHDLoad 21+
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -96,7 +96,7 @@ _base		WAUD_HEADER
 	ENDC
 
 		dc.b	"$VER: "
-_name		dc.b	"WHDLoad.Audio 1.2 "
+_name		dc.b	"WHDLoad.Audio 1.3 "
 	INCBIN	".date"
 		dc.b	0
 _trc_probe	dc.b	"audio: probing for %s",0
@@ -109,7 +109,7 @@ _trc_nohw	dc.b	"audio: no supported hardware found",0
 _drivers	dc.l	amigus_driver
 		dc.l	zz9000_driver
 		dc.l	a314_driver
-		dc.l	amiblaster_driver
+		dc.l	amibl_driver
 		dc.l	0
 
 ;============================================================================

@@ -6,6 +6,7 @@
 ;		09.12.26 base volume from ENV:Amiblaster/CDVolume
 ;		13.12.26 fed from the card interrupt (INT6) via WAUDF_INT6
 ;		20.12.26 WAUDIRQF_HANDLED returned, WAUDF_INT6 is in whdaudio.i
+;			 Forbid instead of Disable while searching the card
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
 ;  :Translator.	Barfly, Vasm
@@ -85,7 +86,7 @@ ABW_CONFIG1		= $1e03
 ABW_ENDFILL		= $1e06
 ABW_PLAYMODE		= $1e09		;bit 3 = AD mixer (line in -> output)
 ABW_MIXER		= $1e0e
-ABL_HDAT1_FLAC		= $664c		;"fL"
+ABL_HDAT1_FLAC		= "fL"
 
 	;state
 ABST_IDLE		= 0		;not playing
@@ -114,8 +115,8 @@ GVF_GLOBAL_ONLY		= $100		;dos/var.i
 		UWORD	abv_cdvol		;base volume 0..100 % from ENV:Amiblaster/CDVolume
 		STRUCT	abv_mem,(3+1)*4		;memory list for WHDLoad
 	;statistics, traced on exit
-		ULONG	abv_plays		;calls of amiblaster_play
-		ULONG	abv_irqs		;calls of amiblaster_irq
+		ULONG	abv_plays		;calls of amibl_play
+		ULONG	abv_irqs		;calls of amibl_irq
 		ULONG	abv_feeds		;interrupts which have written data
 		ULONG	abv_capped		;interrupts which stopped at ABL_IRQMAX
 		ULONG	abv_words		;words written into the fifo
@@ -130,18 +131,17 @@ GVF_GLOBAL_ONLY		= $100		;dos/var.i
 	ENDC
 
 	CNOP 0,4
-amiblaster_driver
-		dc.l	amiblaster_name
-		dc.l	amiblaster_init
+amibl_driver	dc.l	amibl_name
+		dc.l	amibl_init
 		dc.l	amigus_exts		;same codec, same formats
 		dc.l	_vars+abv_mem
-		dc.l	amiblaster_exit
-		dc.l	amiblaster_play
-		dc.l	amiblaster_stop
-		dc.l	amiblaster_suspend
-		dc.l	amiblaster_resume
-		dc.l	amiblaster_volume
-		dc.l	amiblaster_irq
+		dc.l	amibl_exit
+		dc.l	amibl_play
+		dc.l	amibl_stop
+		dc.l	amibl_suspend
+		dc.l	amibl_resume
+		dc.l	amibl_volume
+		dc.l	amibl_irq
 
 ;----------------------------------------
 ; detect and init Amiblaster CP
@@ -149,20 +149,20 @@ amiblaster_driver
 ; OUT:	d0 = LONG WAUDINIT_*
 ;	a0 = CPTR error message
 
-amiblaster_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
+amibl_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		lea	(_vars,pc),a3		;A3 = vars
 		move.l	(4),a6
-		bsr	abi_findcard
+		bsr	amibli_findcard
 		move.l	d0,(abv_base,a3)
 		bne	.found
-		lea	(amiblaster_trc_nocard,pc),a0
+		lea	(amibl_trc_nocard,pc),a0
 		sub.l	a1,a1
 		bsr	_trace
 		moveq	#WAUDINIT_NOHW,d0
 		bra	.end
 
 .found		move.l	d0,(a7)
-		lea	(amiblaster_trc_card,pc),a0
+		lea	(amibl_trc_card,pc),a0
 		move.l	a7,a1
 		bsr	_trace
 	;memory list, the whole 16 KiB slot of the card
@@ -177,20 +177,20 @@ amiblaster_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		clr.l	(a1)
 	;init codec, volume is maximum because vars are cleared
 		move.l	(abv_base,a3),a0
-		bsr	abi_coldinit
+		bsr	amibli_coldinit
 		bne	.fail
-		lea	(amiblaster_trc_ok,pc),a0
+		lea	(amibl_trc_ok,pc),a0
 		sub.l	a1,a1
 		bsr	_trace
 	;base volume from ENV:Amiblaster/CDVolume (0..100 %, default 100)
-		bsr	abi_getcdvol
+		bsr	amibli_getcdvol
 		move	d0,(abv_cdvol,a3)
 		move.l	d0,(a7)
-		lea	(amiblaster_trc_cdvol,pc),a0
+		lea	(amibl_trc_cdvol,pc),a0
 		move.l	a7,a1
 		bsr	_trace
 		move.l	#$7fff,d0		;maximum until the Slave sets a volume
-		bsr	amiblaster_volume
+		bsr	amibl_volume
 	;the card interrupt is INT6, waud_irq must be called on level 6
 		lea	(_base+waud_flags,pc),a0
 		or	#WAUDF_INT6,(a0)
@@ -198,10 +198,10 @@ amiblaster_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		bra	.end
 
 .fail		move.l	d0,(a7)			;AICTRL readback
-		lea	(amiblaster_trc_vsfail,pc),a0
+		lea	(amibl_trc_vsfail,pc),a0
 		move.l	a7,a1
 		bsr	_trace
-		lea	(amiblaster_err_vs,pc),a0
+		lea	(amibl_err_vs,pc),a0
 		moveq	#WAUDINIT_ERROR,d0
 .end		movem.l	(a7)+,_MOVEMREGS
 		rts
@@ -211,16 +211,16 @@ amiblaster_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 ; IN:	a6 = APTR execbase
 ; OUT:	d0 = ULONG 0..100, 100 if the variable is missing or invalid
 
-abi_getcdvol	movem.l	d1-d4/a0-a2/a6,-(a7)
+amibli_getcdvol	movem.l	d1-d4/a0-a2/a6,-(a7)
 		moveq	#100,d4
-		lea	(abl_dosname,pc),a1
+		lea	(amibl_dosname,pc),a1
 		moveq	#36,d0
 		jsr	(_LVOOpenLibrary,a6)
 		tst.l	d0
 		beq	.nodos
 		move.l	d0,a2
 		subq.l	#8,a7
-		lea	(abl_cdvolvar,pc),a0
+		lea	(amibl_cdvolvar,pc),a0
 		move.l	a0,d1
 		move.l	a7,d2
 		moveq	#8,d3
@@ -235,7 +235,7 @@ abi_getcdvol	movem.l	d1-d4/a0-a2/a6,-(a7)
 		moveq	#0,d2			;digits
 .digit		moveq	#0,d0
 		move.b	(a0)+,d0
-		sub.b	#$30,d0		;"0"
+		sub.b	#"0",d0
 		bcs	.done
 		cmp.b	#9,d0
 		bhi	.done
@@ -264,10 +264,11 @@ abi_getcdvol	movem.l	d1-d4/a0-a2/a6,-(a7)
 ; IN:	a6 = APTR execbase
 ; OUT:	d0 = APTR card base or 0
 
-abi_findcard	movem.l	d2-d7/a2,-(a7)
+amibli_findcard	movem.l	d2-d7/a2,-(a7)
 		lea	(-16,a7),a7
+	;multitasking off, no other program may read the id stream meanwhile
+		jsr	(_LVOForbid,a6)
 		move.l	#ABL_FIRST,a0
-		jsr	(_LVODisable,a6)
 .slot		move.l	a7,a1
 		moveq	#15,d2
 .read		move.b	(ABR_SIG,a0),(a1)+
@@ -299,9 +300,9 @@ abi_findcard	movem.l	d2-d7/a2,-(a7)
 		bne	.bit
 		cmp	#$aaaa,d3
 		bne	.next
-		cmp	#$4d48,d4		;"MH"
+		cmp	#"MH",d4
 		bne	.next
-		cmp	#$4142,d5		;"AB"
+		cmp	#"AB",d5
 		beq	.found
 .next		addq	#1,d7
 		cmp	#16,d7
@@ -317,9 +318,7 @@ abi_findcard	movem.l	d2-d7/a2,-(a7)
 .align		tst.b	(ABR_SIG,a0)
 		dbf	d7,.align
 .aligned	move.l	a0,d0
-.end		move.l	d0,d2
-		jsr	(_LVOEnable,a6)
-		move.l	d2,d0
+.end		jsr	(_LVOPermit,a6)		;preserves all registers
 		lea	(16,a7),a7
 		movem.l	(a7)+,_MOVEMREGS
 		rts
@@ -329,14 +328,14 @@ abi_findcard	movem.l	d2-d7/a2,-(a7)
 ; IN:	-
 ; OUT:	-
 
-amiblaster_exit	movem.l	d1-d2/a3,-(a7)		;d1 = stack space
+amibl_exit	movem.l	d1-d2/a3,-(a7)		;d1 = stack space
 		lea	(_vars,pc),a3
 		move.l	(abv_base,a3),a0
 		move.b	#1,(ABR_FLUSH,a0)
 	;leave full volume, Paula via line in stays audible
 		moveq	#ABS_VOL,d0
 		moveq	#0,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 	;trace statistics
 		move.l	(abv_resets,a3),-(a7)
 		move.l	(abv_cancels,a3),-(a7)
@@ -345,7 +344,7 @@ amiblaster_exit	movem.l	d1-d2/a3,-(a7)		;d1 = stack space
 		move.l	(abv_feeds,a3),-(a7)
 		move.l	(abv_irqs,a3),-(a7)
 		move.l	(abv_plays,a3),-(a7)
-		lea	(amiblaster_trc_stat,pc),a0
+		lea	(amibl_trc_stat,pc),a0
 		move.l	a7,a1
 		bsr	_trace
 		add	#7*4,a7
@@ -359,7 +358,7 @@ amiblaster_exit	movem.l	d1-d2/a3,-(a7)		;d1 = stack space
 ;	a0 = APTR  audio data
 ; OUT:	-
 
-amiblaster_play	movem.l	d2/a3,-(a7)
+amibl_play	movem.l	d2/a3,-(a7)
 		lea	(_vars,pc),a3
 		addq.l	#1,(abv_plays,a3)
 		move.l	a0,(abv_start,a3)
@@ -372,13 +371,13 @@ amiblaster_play	movem.l	d2/a3,-(a7)
 		move.l	(abv_base,a3),a0
 	;stop actual stream, also if it has already finished, because the
 	;decoder must be canceled before a new stream can be started
-		bsr	abi_stop
+		bsr	amibli_stop
 		move	#ABST_PLAY,(abv_state,a3)
 	;prefill fifo
 		move.l	#ABL_FIFO_WORDS,d2
-		bsr	abi_fill
+		bsr	amibli_fill
 	;enable card interrupt
-		bsr	abi_irqon
+		bsr	amibli_irqon
 		movem.l	(a7)+,_MOVEMREGS
 		rts
 
@@ -387,10 +386,10 @@ amiblaster_play	movem.l	d2/a3,-(a7)
 ; IN:	-
 ; OUT:	-
 
-amiblaster_stop	move.l	a3,-(a7)
+amibl_stop	move.l	a3,-(a7)
 		lea	(_vars,pc),a3
 		move.l	(abv_base,a3),a0
-		bsr	abi_stop
+		bsr	amibli_stop
 		move.l	(a7)+,a3
 		rts
 
@@ -401,21 +400,19 @@ amiblaster_stop	move.l	a3,-(a7)
 ; IN:	-
 ; OUT:	-
 
-amiblaster_suspend
-		move.l	a3,-(a7)
+amibl_suspend	move.l	a3,-(a7)
 		lea	(_vars,pc),a3
 		st	(abv_susp,a3)
 		move.l	(abv_base,a3),a0
-		bsr	abi_irqoff
+		bsr	amibli_irqoff
 		move.l	(a7)+,a3
 		rts
 
-amiblaster_resume
-		move.l	a3,-(a7)
+amibl_resume	move.l	a3,-(a7)
 		lea	(_vars,pc),a3
 		sf	(abv_susp,a3)
 		move.l	(abv_base,a3),a0
-		bsr	abi_irqon
+		bsr	amibli_irqon
 		move.l	(a7)+,a3
 		rts
 
@@ -424,8 +421,7 @@ amiblaster_resume
 ; IN:	d0 = ULONG volume 0..$7fff
 ; OUT:	-
 
-amiblaster_volume
-		move.l	a3,-(a7)
+amibl_volume	move.l	a3,-(a7)
 		lea	(_vars,pc),a3
 		and.l	#$7fff,d0
 		mulu	(abv_cdvol,a3),d0	;scale by the base volume
@@ -442,7 +438,7 @@ amiblaster_volume
 		move	d0,d1
 		moveq	#ABS_VOL,d0
 		move.l	(abv_base,a3),a0
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		move.l	(a7)+,a3
 		rts
 
@@ -468,7 +464,7 @@ amiblaster_volume
 ; IN:	-
 ; OUT:	d0 = ULONG WAUDIRQF_*
 
-amiblaster_irq	movem.l	d2/a3,-(a7)
+amibl_irq	movem.l	d2/a3,-(a7)
 		lea	(_vars,pc),a3
 		moveq	#0,d0
 		tst.b	(abv_irqon,a3)
@@ -478,10 +474,10 @@ amiblaster_irq	movem.l	d2/a3,-(a7)
 		beq	.end			;not from this card
 		addq.l	#1,(abv_irqs,a3)
 		move.l	#ABL_IRQMAX,d2
-		bsr	abi_fill
+		bsr	amibli_fill
 		tst.l	d0
 		beq	.nofin
-		bsr	abi_irqoff		;everything fed, disable card interrupt
+		bsr	amibli_irqoff		;everything fed, disable card interrupt
 		moveq	#WAUDIRQF_FINISHED,d0
 .nofin		or	#WAUDIRQF_HANDLED,d0
 		cmp.l	#ABL_IRQMAX,d2
@@ -507,7 +503,7 @@ amiblaster_irq	movem.l	d2/a3,-(a7)
 ;	d2 = LONG  max words minus words written (may be negative)
 ;	d1/a1 destroyed
 
-abi_fill	movem.l	d3-d4,-(a7)
+amibli_fill	movem.l	d3-d4,-(a7)
 		moveq	#0,d4			;D4 = rc
 .loop		tst.l	d2
 		ble	.end
@@ -542,7 +538,7 @@ abi_fill	movem.l	d3-d4,-(a7)
 		bra	.end
 
 	;feed audio data, the length is a multiple of 4 because
-	;amiblaster_play rounds it up and WHDLoad clears the pad bytes
+	;amibl_play rounds it up and WHDLoad clears the pad bytes
 .play		move.l	(abv_ptr,a3),a1
 		move.l	(abv_end,a3),d3
 		sub.l	a1,d3			;D3 = remaining bytes
@@ -571,7 +567,7 @@ abi_fill	movem.l	d3-d4,-(a7)
 		move.l	a1,(abv_ptr,a3)
 		bra	.loop
 	;without loop switch to feeding end fill bytes
-.noloop		bsr	abi_getendfill
+.noloop		bsr	amibli_getendfill
 		move.l	#ABL_ENDFILLBYTES/2,(abv_endcnt,a3)
 		move	#ABST_ENDFILL,(abv_state,a3)
 		bra	.loop
@@ -589,17 +585,17 @@ abi_fill	movem.l	d3-d4,-(a7)
 ; OUT:	-
 ;	d0 destroyed
 
-abi_irqon	tst.b	(abv_susp,a3)
-		bne	abi_irqoff
+amibli_irqon	tst.b	(abv_susp,a3)
+		bne	amibli_irqoff
 		move	(abv_state,a3),d0
 		subq	#ABST_PLAY,d0
 		cmp	#ABST_ENDFILL-ABST_PLAY,d0
-		bhi	abi_irqoff
+		bhi	amibli_irqoff
 		move.b	#ABC_PLAY|ABC_IRQ,(ABR_CTRL,a0)
 		st	(abv_irqon,a3)
 		rts
 
-abi_irqoff	tst.b	(abv_irqon,a3)
+amibli_irqoff	tst.b	(abv_irqon,a3)
 		beq	.rts
 		move.b	#ABC_PLAY,(ABR_CTRL,a0)
 		sf	(abv_irqon,a3)
@@ -618,46 +614,46 @@ abi_irqoff	tst.b	(abv_irqon,a3)
 ; OUT:	-
 ;	d0-d1/a1 destroyed
 
-abi_stop	move	(abv_state,a3),d0
+amibli_stop	move	(abv_state,a3),d0
 		beq	.rts			;ABST_IDLE, nothing to cancel
 		movem.l	d2-d3,-(a7)
 		clr	(abv_state,a3)
-		bsr	abi_irqoff
+		bsr	amibli_irqoff
 		move.b	#1,(ABR_FLUSH,a0)
 		moveq	#ABS_HDAT1,d0
-		bsr	abi_sciread
+		bsr	amibli_sciread
 		move	d0,(abv_cfmt,a3)
-		bsr	abi_getendfill
+		bsr	amibli_getendfill
 	;end fill bytes like at the end of a file
 		move	#(ABL_CANCELFILL+1)/2-1,d2
 		cmp	#ABL_HDAT1_FLAC,(abv_cfmt,a3)
 		bne	.fill
 		move	#ABL_ENDFILLBYTES/2-1,d2
-.fill		bsr	abi_waitwant
+.fill		bsr	amibli_waitwant
 		bne	.reset
 		move	#ABL_CHUNK-1,d3
-.fillw		bsr	abi_fillword
+.fillw		bsr	amibli_fillword
 		subq	#1,d2
 		dbmi	d3,.fillw
 		tst	d2
 		bpl	.fill
 	;set SM_CANCEL
 		moveq	#ABS_MODE,d0
-		bsr	abi_sciread
+		bsr	amibli_sciread
 		or	#ABM_CANCEL,d0
 		move	d0,d1
 		moveq	#ABS_MODE,d0
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 	;feed end fill bytes until SM_CANCEL is cleared
 		moveq	#ABL_CANCELBLOCKS-1,d2
-.block		bsr	abi_waitwant
+.block		bsr	amibli_waitwant
 		bne	.reset
 		moveq	#32/2-1,d3
-.blockw		bsr	abi_fillword
+.blockw		bsr	amibli_fillword
 		dbf	d3,.blockw
 		move	#ABL_CANCELPOLL-1,d3
 .poll		moveq	#ABS_MODE,d0
-		bsr	abi_sciread
+		bsr	amibli_sciread
 		and	#ABM_CANCEL,d0
 		beq	.canceled
 		dbf	d3,.poll
@@ -665,16 +661,16 @@ abi_stop	move	(abv_state,a3),d0
 		bra	.reset
 	;check that the decoder is idle
 .canceled	moveq	#ABS_HDAT0,d0
-		bsr	abi_sciread
+		bsr	amibli_sciread
 		move	d0,d2
 		moveq	#ABS_HDAT1,d0
-		bsr	abi_sciread
+		bsr	amibli_sciread
 		or	d0,d2
 		bne	.reset
 		addq.l	#1,(abv_cancels,a3)
 		bra	.end
 .reset		addq.l	#1,(abv_resets,a3)
-		bsr	abi_reset
+		bsr	amibli_reset
 .end		move.b	#1,(ABR_FLUSH,a0)
 		movem.l	(a7)+,_MOVEMREGS
 .rts		rts
@@ -686,7 +682,7 @@ abi_stop	move	(abv_state,a3),d0
 ; OUT:	-
 ;	d0-d1 destroyed
 
-abi_fillword	move	(abv_endfill,a3),d1
+amibli_fillword	move	(abv_endfill,a3),d1
 		move	d1,d0
 		lsr	#8,d0
 		move.b	d0,(ABR_FIFOH,a0)
@@ -699,7 +695,7 @@ abi_fillword	move	(abv_endfill,a3),d1
 ; OUT:	Z-flag set on success, cleared on timeout (decoder hangs)
 ;	d0/d1 destroyed
 
-abi_waitwant	move.l	#ABL_SCITIMEOUT*50,d1
+amibli_waitwant	move.l	#ABL_SCITIMEOUT*50,d1
 .wait		btst	#ABCB_WANT,(ABR_CTRL,a0)
 		bne	.ok
 		subq.l	#1,d1
@@ -716,8 +712,9 @@ abi_waitwant	move.l	#ABL_SCITIMEOUT*50,d1
 ; OUT:	-
 ;	d0-d1 destroyed
 
-abi_getendfill	move	#ABW_ENDFILL,d0
-		bsr	abi_memread
+amibli_getendfill
+		move	#ABW_ENDFILL,d0
+		bsr	amibli_memread
 		move.b	d0,d1
 		lsl	#8,d1
 		move.b	d0,d1
@@ -733,16 +730,16 @@ abi_getendfill	move	#ABW_ENDFILL,d0
 ; OUT:	-
 ;	d0-d1/a1 destroyed
 
-abi_reset	moveq	#ABS_VOL,d0
+amibli_reset	moveq	#ABS_VOL,d0
 		move	#$fefe,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		moveq	#ABS_MODE,d0
 		move	#ABM_RESET,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		move	#2000,d0
-		bsr	abi_scidelay
-		bsr	abi_vsinit
-		bra	abi_setvol
+		bsr	amibli_scidelay
+		bsr	amibli_vsinit
+		bra	amibli_setvol
 
 ;----------------------------------------
 ; first init of the codec, like mhiamiblaster.library 1.6 and
@@ -753,51 +750,51 @@ abi_reset	moveq	#ABS_VOL,d0
 ; OUT:	d0 = LONG 0 = success (Z-flag set), otherwise AICTRL1/2 readback
 ;	d1/a1 destroyed
 
-abi_coldinit	movem.l	d2-d3,-(a7)
+amibli_coldinit	movem.l	d2-d3,-(a7)
 		move.b	#$4d,(ABR_SIG,a0)	;enables the SCI path (as mhiamiblaster)
 		clr.b	(ABR_CTRL,a0)
 		move.b	#ABC_RESET,(ABR_CTRL,a0)
 		moveq	#20,d0
-		bsr	abi_ciadelay
+		bsr	amibli_ciadelay
 		clr.b	(ABR_CTRL,a0)
 		moveq	#20,d0
-		bsr	abi_ciadelay
+		bsr	amibli_ciadelay
 		moveq	#ABS_VOL,d0
 		move	#$fefe,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		move.b	#2,(ABR_CFG,a0)
 		moveq	#ABS_MODE,d0
 		move	#ABM_RESET,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		moveq	#20,d0
-		bsr	abi_ciadelay
+		bsr	amibli_ciadelay
 		moveq	#ABS_MODE,d0
 		move	#ABM_PLAY,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 	;chip test via AICTRL1/2 (registers as used by mhiamiblaster)
 		moveq	#ABS_AICTRL1,d0
 		move	#$dead,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		moveq	#ABS_AICTRL2,d0
 		move	#$beef,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		moveq	#ABS_AICTRL1,d0
-		bsr	abi_sciread
+		bsr	amibli_sciread
 		move	d0,d2
 		swap	d2
 		moveq	#ABS_AICTRL2,d0
-		bsr	abi_sciread
+		bsr	amibli_sciread
 		move	d0,d2			;D2 = readback
 		moveq	#ABS_AICTRL1,d0
 		moveq	#0,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		moveq	#ABS_AICTRL2,d0
 		moveq	#0,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		cmp.l	#$deadbeef,d2
 		bne	.fail
-		bsr	abi_vsinit
-		bsr	abi_setvol
+		bsr	amibli_vsinit
+		bsr	amibli_setvol
 		moveq	#0,d0
 		bra	.end
 .fail		move.l	d2,d0
@@ -811,50 +808,50 @@ abi_coldinit	movem.l	d2-d3,-(a7)
 ; OUT:	-
 ;	d0-d1/a1 destroyed
 
-abi_vsinit	moveq	#ABS_CLOCKF,d0
+amibli_vsinit	moveq	#ABS_CLOCKF,d0
 		move	#$b000,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		move	#2000,d0
-		bsr	abi_scidelay
+		bsr	amibli_scidelay
 		moveq	#ABS_VOL,d0
 		move	#$fefe,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		move.b	#ABC_PLAY,(ABR_CTRL,a0)	;play, card interrupt stays disabled
 		move	#ABW_CONFIG1,d0
 		moveq	#$10,d1
-		bsr	abi_memwrite
-		bsr	abi_refsel
+		bsr	amibli_memwrite
+		bsr	amibli_refsel
 	;VS1063a patches, the last write restarts the codec
-		bsr	abi_patch
+		bsr	amibli_patch
 		move	#1000,d0
-		bsr	abi_scidelay
+		bsr	amibli_scidelay
 		moveq	#ABS_MODE,d0
 		move	#ABM_PLAY,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		moveq	#ABS_CLOCKF,d0
 		move	#$b000,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		move	#500,d0
-		bsr	abi_scidelay
-		bsr	abi_refsel
+		bsr	amibli_scidelay
+		bsr	amibli_refsel
 	;mixer config and AD mixer (Paula via line in), as mhiamiblaster
 		move	#ABW_MIXER,d0
 		moveq	#$20,d1
-		bsr	abi_memwrite
+		bsr	amibli_memwrite
 		move	#ABW_PLAYMODE,d0
-		bsr	abi_memread
+		bsr	amibli_memread
 		move	d0,d1
 		or	#8,d1
 		move	#ABW_PLAYMODE,d0
-		bra	abi_memwrite
+		bra	amibli_memwrite
 
 	;SCI_STATUS |= 1 (reference 1.65 V)
-abi_refsel	moveq	#ABS_STATUS,d0
-		bsr	abi_sciread
+amibli_refsel	moveq	#ABS_STATUS,d0
+		bsr	amibli_sciread
 		move	d0,d1
 		or	#1,d1
 		moveq	#ABS_STATUS,d0
-		bra	abi_sciwrite
+		bra	amibli_sciwrite
 
 ;----------------------------------------
 ; load the VS1063a patches package of VLSI (shared with the AmiGUS driver),
@@ -863,7 +860,7 @@ abi_refsel	moveq	#ABS_STATUS,d0
 ; OUT:	-
 ;	d0-d1/a1 destroyed
 
-abi_patch	movem.l	d2-d3/a2,-(a7)
+amibli_patch	movem.l	d2-d3/a2,-(a7)
 		lea	(amigus_patches,pc),a2
 		lea	(amigus_patches_end,pc),a1
 .next		move	(a2)+,d2		;register
@@ -874,13 +871,13 @@ abi_patch	movem.l	d2-d3/a2,-(a7)
 		move	(a2)+,d1
 		bra	.runnext
 .run		move	d2,d0
-		bsr	abi_sciwrite		;preserves d1
+		bsr	amibli_sciwrite		;preserves d1
 .runnext	dbf	d3,.run
 		bra	.check
 	;copy, write count words
 .copy		move	d2,d0
 		move	(a2)+,d1
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 .copynext	dbf	d3,.copy
 .check		cmp.l	a1,a2
 		blo	.next
@@ -894,9 +891,9 @@ abi_patch	movem.l	d2-d3/a2,-(a7)
 ; OUT:	-
 ;	d0-d1 destroyed
 
-abi_setvol	move	(abv_volume,a3),d1
+amibli_setvol	move	(abv_volume,a3),d1
 		moveq	#ABS_VOL,d0
-		bra	abi_sciwrite
+		bra	amibli_sciwrite
 
 ;----------------------------------------
 ; write/read VS1063 memory
@@ -906,19 +903,19 @@ abi_setvol	move	(abv_volume,a3),d1
 ; OUT:	d0 = UWORD value (read)
 ;	d1 destroyed
 
-abi_memwrite	move	d1,-(a7)
+amibli_memwrite	move	d1,-(a7)
 		move	d0,d1
 		moveq	#ABS_WRAMADDR,d0
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		move	(a7)+,d1
 		moveq	#ABS_WRAM,d0
-		bra	abi_sciwrite
+		bra	amibli_sciwrite
 
-abi_memread	move	d0,d1
+amibli_memread	move	d0,d1
 		moveq	#ABS_WRAMADDR,d0
-		bsr	abi_sciwrite
+		bsr	amibli_sciwrite
 		moveq	#ABS_WRAM,d0
-		bra	abi_sciread
+		bra	amibli_sciread
 
 ;----------------------------------------
 ; write SCI register
@@ -928,12 +925,12 @@ abi_memread	move	d0,d1
 ; OUT:	-
 ;	d0/d1 preserved
 
-abi_sciwrite	move.b	d1,(ABR_LO,a0)
+amibli_sciwrite	move.b	d1,(ABR_LO,a0)
 		ror	#8,d1
 		move.b	d1,(ABR_HI,a0)
 		ror	#8,d1
 		move.b	d0,(ABR_SCIWR,a0)
-		bra	abi_sciwait
+		bra	amibli_sciwait
 
 ;----------------------------------------
 ; read SCI register
@@ -942,8 +939,8 @@ abi_sciwrite	move.b	d1,(ABR_LO,a0)
 ; OUT:	d0 = ULONG value
 ;	d1 preserved
 
-abi_sciread	move.b	d0,(ABR_SCIRD,a0)
-		bsr	abi_sciwait
+amibli_sciread	move.b	d0,(ABR_SCIRD,a0)
+		bsr	amibli_sciwait
 		moveq	#0,d0
 		move.b	(ABR_HI,a0),d0
 		lsl	#8,d0
@@ -956,7 +953,7 @@ abi_sciread	move.b	d0,(ABR_SCIRD,a0)
 ; OUT:	-
 ;	all registers preserved
 
-abi_sciwait	move.l	d0,-(a7)
+amibli_sciwait	move.l	d0,-(a7)
 		move	#ABL_SCITIMEOUT,d0
 .wait		tst.b	(ABR_BUSY,a0)
 		dbeq	d0,.wait
@@ -965,21 +962,21 @@ abi_sciwait	move.l	d0,-(a7)
 
 ;----------------------------------------
 ; delays
-; abi_scidelay:	d0 = number of SCI reads (some us each), no CIA access
-; abi_ciadelay:	d0 = milliseconds, CIA-A busy wait, only with OS active
+; amibli_scidelay:	d0 = number of SCI reads (some us each), no CIA access
+; amibli_ciadelay:	d0 = milliseconds, CIA-A busy wait, only with OS active
 ; IN:	a0 = APTR card base
 ; OUT:	-
 ;	d0 destroyed
 
-abi_scidelay	move.l	d1,-(a7)
+amibli_scidelay	move.l	d1,-(a7)
 		move	d0,d1
 .loop		moveq	#ABS_STATUS,d0
-		bsr	abi_sciread
+		bsr	amibli_sciread
 		dbf	d1,.loop
 		move.l	(a7)+,d1
 		rts
 
-abi_ciadelay	move.l	d1,-(a7)
+amibli_ciadelay	move.l	d1,-(a7)
 		subq	#1,d0
 .ms		move	#714,d1			;~1.4 us per CIA access
 .wait		tst.b	($bfe001)
@@ -990,14 +987,14 @@ abi_ciadelay	move.l	d1,-(a7)
 
 ;----------------------------------------
 
-amiblaster_name		dc.b	"Amiblaster CP",0
-abl_dosname		dc.b	"dos.library",0
-abl_cdvolvar		dc.b	"Amiblaster/CDVolume",0
-amiblaster_trc_cdvol	dc.b	"Amiblaster: base volume %ld %% (ENV:Amiblaster/CDVolume)",0
-amiblaster_trc_nocard	dc.b	"Amiblaster: no card found at the clockports",0
-amiblaster_trc_card	dc.b	"Amiblaster: card found at $%lx",0
-amiblaster_trc_ok	dc.b	"Amiblaster: codec initialized, VS1063a patches 2.6 loaded",0
-amiblaster_trc_vsfail	dc.b	"Amiblaster: VS1063 codec is not responding (aictrl=$%lx)",0
-amiblaster_trc_stat	dc.b	"Amiblaster: plays=%ld irqs=%ld feeds=%ld capped=%ld words=%ld cancels=%ld resets=%ld",0
-amiblaster_err_vs	dc.b	"Amiblaster: VS1063 codec is not responding",0
+amibl_name		dc.b	"Amiblaster CP",0
+amibl_dosname		dc.b	"dos.library",0
+amibl_cdvolvar		dc.b	"Amiblaster/CDVolume",0
+amibl_trc_cdvol		dc.b	"Amiblaster: base volume %ld %% (ENV:Amiblaster/CDVolume)",0
+amibl_trc_nocard	dc.b	"Amiblaster: no card found at the clockports",0
+amibl_trc_card		dc.b	"Amiblaster: card found at $%lx",0
+amibl_trc_ok		dc.b	"Amiblaster: codec initialized, VS1063a patches 2.6 loaded",0
+amibl_trc_vsfail	dc.b	"Amiblaster: VS1063 codec is not responding (aictrl=$%lx)",0
+amibl_trc_stat		dc.b	"Amiblaster: plays=%ld irqs=%ld feeds=%ld capped=%ld words=%ld cancels=%ld resets=%ld",0
+amibl_err_vs		dc.b	"Amiblaster: VS1063 codec is not responding",0
 	EVEN
