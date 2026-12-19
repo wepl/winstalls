@@ -4,6 +4,7 @@
 ;  :Author.	Bert Jahn
 ;  :History.	2026-10-15 created
 ;		2026-12-13 memory allocated by the plugin must be listed in waud_mem
+;		2026-12-20 WAUDF_INT6 and WAUDIRQF_HANDLED added
 ;  :Copyright.	(c) 2026 Bert Jahn, All Rights Reserved
 ;  :Language.	68000 Assembler
 ;  :Translator.	BASM 2.16, ASM-One 1.44, Asm-Pro 1.17, PhxAss 4.38, Devpac 3.18, VASM 1.8h
@@ -50,7 +51,8 @@ WAUD_VERSION	= 1		; current version of the interface
 	STRUCT	waud_security,4		; moveq #-1,d0 rts
 	STRUCT	waud_id,8		; "WHDLDAUD"
 	UWORD	waud_version		; version of this structure (WAUD_VERSION)
-	UWORD	waud_flags		; reserved, must be 0
+	UWORD	waud_flags		; WAUDF_*, may be set by waud_init,
+					; unused bits must be 0
 	CPTR	waud_name		; id-string of this plugin
 					; displayed in informational messages
 					; (e.g. "WHDLoad.Audio 1.0 (15.10.2026)")
@@ -99,7 +101,8 @@ WAUD_VERSION	= 1		; current version of the interface
 
 	; start playing an audio stream
 	; called with operating system inactive and interrupts disabled,
-	; also called from the level 2 interrupt after waud_irq has returned
+	; also called from the audio interrupt (level 2, or level 6 if
+	; WAUDF_INT6 is set) after waud_irq has returned
 	; WAUDIRQF_FINISHED to start the next track of a sequence
 	; IN:	d0 = ULONG  length of audio data
 	;	d1 = ULONG  flags, WHDLAUDF_* (whdload.i)
@@ -135,9 +138,10 @@ WAUD_VERSION	= 1		; current version of the interface
 	APTR	waud_volume
 
 	; interrupt routine
-	; called on each level 2 interrupt (INTB_PORTS) while the installed
-	; program is running and before the interrupt handler of the installed
-	; program is called
+	; called on each level 2 interrupt (INTB_PORTS), or if WAUDF_INT6 is
+	; set on each level 6 interrupt (INTB_EXTER) instead, while the
+	; installed program is running and before the interrupt handler of the
+	; installed program is called
 	; must check itself whether the interrupt was caused by its hardware
 	; and acknowledge the interrupt on the hardware only
 	; it must not modify any custom or cia register (e.g. intreq, ciaicr)
@@ -146,6 +150,19 @@ WAUD_VERSION	= 1		; current version of the interface
 	APTR	waud_irq
 
 	LABEL	waud_SIZEOF
+
+;=============================================================================
+; flags for waud_flags
+;=============================================================================
+
+	; the hardware uses INT6 instead of INT2
+	; waud_irq is called on level 6 interrupts only, never on level 2
+	; WHDLoad enables INTF_EXTER in intena after waud_play, and after
+	; waud_resume if a track is playing, if the installed program disables
+	; it afterwards waud_irq will not be called
+	; waud_irq must return WAUDIRQF_HANDLED if its hardware has caused the
+	; interrupt
+ BITDEF WAUD,INT6,0
 
 ;=============================================================================
 ; return values of waud_init
@@ -160,6 +177,17 @@ WAUDINIT_ERROR	= -1	; error, a0 contains error message
 ;=============================================================================
 
  BITDEF WAUDIRQ,FINISHED,0	; the audio stream has been finished
+
+	; the interrupt was caused by the hardware of the plugin and has been
+	; acknowledged there, only used if WAUDF_INT6 is set
+	; WHDLoad clears INTF_EXTER in intreq and returns from the interrupt
+	; without calling the interrupt handler of the installed program, so
+	; that the program does not count it as a CIA-B interrupt and does not
+	; need a level 6 handler
+	; a CIA-B interrupt pending at the same time is not lost, because CIA-B
+	; keeps INT6 asserted until its icr is read and so the interrupt occurs
+	; again
+ BITDEF WAUDIRQ,HANDLED,1
 
 ;=============================================================================
 ; memory attributes for waud_mem (same as WHDLoad MMU descriptor types)
