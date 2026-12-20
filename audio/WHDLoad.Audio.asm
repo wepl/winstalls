@@ -101,6 +101,7 @@ _name		dc.b	"WHDLoad.Audio 1.3 "
 		dc.b	0
 _trc_probe	dc.b	"audio: probing for %s",0
 _trc_nohw	dc.b	"audio: no supported hardware found",0
+_dosname	dc.b	"dos.library",0
 	EVEN
 
 ;============================================================================

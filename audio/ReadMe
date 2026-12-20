@@ -141,6 +141,11 @@ Amiblaster CP driver (amiblaster.s)
 - supported card: Amiblaster CP (clockport, Efinix FPGA + VS1063a codec) at
   one of the clockports $d80001..$d9c001, found via the serial id of the
   card, no library required
+- the clockports are searched only if a Gayle is found (A600, A1200, via its
+  id at $de1000), on other machines the clockport area is not accessed
+- if mhiamiblaster.library or the AHI driver amiblaster.audio is opened by
+  another program the card is in use and audio is disabled, this also applies
+  if the program opened the library but does not play at the moment
 - same codec as the AmiGUS, same formats (mp3 ogg flac wav aac m4a wma) and
   the same VS1063a patches 2.6, volume as AmiGUS
 - the codec is initialized like mhiamiblaster.library 1.6 does it; the AD

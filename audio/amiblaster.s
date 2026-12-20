@@ -102,8 +102,8 @@ ABST_FINISHED		= 3		;everything fed
 	IFND LVO_DOS_I
 	INCLUDE	lvo/dos.i
 	ENDC
-	IFND GVF_GLOBAL_ONLY
-GVF_GLOBAL_ONLY		= $100		;dos/var.i
+	IFND DOS_VAR_I
+	INCLUDE	dos/var.i
 	ENDC
 
 	STRUCTURE	AmiblasterVars,0
@@ -159,7 +159,10 @@ amibl_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		move.l	(4),a6
 	;the clockports exist only on machines with Gayle (A600, A1200)
 		bsr	amibli_gayle
-		beq	.nocard
+		bne	.gayle
+		lea	(amibl_trc_nogayle,pc),a0
+		bra	.nohw
+.gayle
 	;the card must not be used by mhiamiblaster.library or the AHI driver
 		bsr	amibli_inuse
 		beq	.free
@@ -174,8 +177,8 @@ amibl_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 .free		bsr	amibli_findcard
 		move.l	d0,(abv_base,a3)
 		bne	.found
-.nocard		lea	(amibl_trc_nocard,pc),a0
-		sub.l	a1,a1
+		lea	(amibl_trc_nocard,pc),a0
+.nohw		sub.l	a1,a1
 		bsr	_trace
 		moveq	#WAUDINIT_NOHW,d0
 		bra	.end
@@ -232,16 +235,17 @@ amibl_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 
 amibli_getcdvol	movem.l	d1-d4/a0-a2/a6,-(a7)
 		moveq	#100,d4
-		lea	(amibl_dosname,pc),a1
+		lea	(_dosname,pc),a1
 		moveq	#36,d0
 		jsr	(_LVOOpenLibrary,a6)
 		tst.l	d0
 		beq	.nodos
 		move.l	d0,a2
-		subq.l	#8,a7
+		lea	(-12,a7),a7		;value and buffer
 		lea	(amibl_cdvolvar,pc),a0
 		move.l	a0,d1
-		move.l	a7,d2
+		lea	(4,a7),a0
+		move.l	a0,d2
 		moveq	#8,d3
 		move.l	#GVF_GLOBAL_ONLY,d4
 		move.l	a2,a6
@@ -249,27 +253,17 @@ amibli_getcdvol	movem.l	d1-d4/a0-a2/a6,-(a7)
 		moveq	#100,d4			;default
 		tst.l	d0
 		ble	.close
-		move.l	a7,a0
-		moveq	#0,d1			;value
-		moveq	#0,d2			;digits
-.digit		moveq	#0,d0
-		move.b	(a0)+,d0
-		sub.b	#"0",d0
-		bcs	.done
-		cmp.b	#9,d0
-		bhi	.done
-		mulu	#10,d1
-		add.l	d0,d1
-		addq.l	#1,d2
-		cmp.l	#1000,d1
-		blo	.digit
-.done		tst.l	d2
-		beq	.close
-		cmp.l	#100,d1
-		bls	.ok
-		moveq	#100,d1
-.ok		move.l	d1,d4
-.close		addq.l	#8,a7
+		lea	(4,a7),a0
+		move.l	a0,d1
+		move.l	a7,d2
+		jsr	(_LVOStrToLong,a6)	;string,value
+		tst.l	d0
+		ble	.close			;no number
+		move.l	(a7),d0
+		cmp.l	#100,d0			;unsigned, negative is invalid too
+		bhi	.close
+		move.l	d0,d4
+.close		lea	(12,a7),a7
 		move.l	a2,a1
 		move.l	(4),a6
 		jsr	(_LVOCloseLibrary,a6)
@@ -1061,9 +1055,9 @@ amibli_ciadelay	move.l	d1,-(a7)
 ;----------------------------------------
 
 amibl_name		dc.b	"Amiblaster CP",0
-amibl_dosname		dc.b	"dos.library",0
 amibl_cdvolvar		dc.b	"Amiblaster/CDVolume",0
 amibl_trc_cdvol		dc.b	"Amiblaster: base volume %ld %% (ENV:Amiblaster/CDVolume)",0
+amibl_trc_nogayle	dc.b	"Amiblaster: no Gayle found, clockports not searched",0
 amibl_trc_nocard	dc.b	"Amiblaster: no card found at the clockports",0
 amibl_trc_inuse		dc.b	"Amiblaster: card is in use by %s",0
 amibl_mhiname		dc.b	"mhiamiblaster.library",0

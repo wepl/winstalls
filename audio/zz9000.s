@@ -331,7 +331,7 @@ zz9000_init	movem.l	d2-d7/a2-a6,-(a7)
 	; otherwise use int2 = on in ZZ9000.CFG (include/zzcfg_query.h).
 		moveq	#0,d6			;D6 = <>0 INT2 mode
 		move.l	a2,a6
-		lea	(zz9000_n_dos,pc),a1
+		lea	(_dosname,pc),a1
 		moveq	#0,d0
 		jsr	(_LVOOpenLibrary,a6)
 		move.l	d0,d5			;D5 = dos.library
@@ -1863,7 +1863,7 @@ zzi_envflags	movem.l	d0-d1/a0-a1,-(a7)
 zzi_envflag	movem.l	d2-d4/a6,-(a7)
 		move.l	a0,d4
 		move.l	a2,a6
-		lea	(zz9000_n_dos,pc),a1
+		lea	(_dosname,pc),a1
 		moveq	#0,d0
 		jsr	(_LVOOpenLibrary,a6)
 		move.l	d0,d3
@@ -1896,7 +1896,6 @@ zz9000_name		dc.b	"ZZ9000AX",0
 zz9000_exts		dc.b	"wav",0,0
 zz9000_codecexts	dc.b	"flac",0,"wav",0,"mp3",0,"ogg",0,0
 zz9000_n_expansion	dc.b	"expansion.library",0
-zz9000_n_dos		dc.b	"dos.library",0
 zz9000_n_zz9k		dc.b	"zz9k.library",0
 zz9000_n_int2env	dc.b	"ENV:ZZ9K_INT2",0
 zz9000_s_intact		dc.b	"intact",0
