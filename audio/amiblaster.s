@@ -45,7 +45,6 @@
 ABL_FIRST		= $d80001	;first clockport slot
 ABL_LAST		= $d9c001	;last clockport slot
 ABL_STEP		= $4000
-ABL_GAYLEID		= $de1000	;Gayle id register
 
 ABR_LO			= $00		;SCI data low byte
 ABR_HI			= $04		;SCI data high byte
@@ -275,24 +274,17 @@ amibli_getcdvol	movem.l	d1-d4/a0-a2/a6,-(a7)
 ; check for Gayle (A600, A1200), only these have the clockports at $d80000
 ; reading the clockport area on other machines may cause bus errors or
 ; disturb other hardware
-; Gayle id: write to $de1000, then bit 7 of 4 reads gives %1101
-; IN:	-
-; OUT:	d0 = BOOL Gayle present, flags set
+; card.resource exists only on machines with Gayle (PCMCIA), the hardware
+; is not touched (the Gayle id register is near the Fat Gary/Ramsey
+; registers of A3000/A4000)
+; IN:	a6 = APTR execbase
+; OUT:	d0 = APTR card.resource or 0, flags set
 
-amibli_gayle	movem.l	d1-d2/a0,-(a7)
-		lea	(ABL_GAYLEID),a0
-		clr.b	(a0)
-		moveq	#0,d0
-		moveq	#3,d2
-.read		move.b	(a0),d1
-		add.b	d1,d1			;bit 7 -> X
-		addx	d0,d0
-		dbf	d2,.read
-		cmp	#%1101,d0
-		seq	d0
-		ext	d0
-		ext.l	d0
-		movem.l	(a7)+,d1-d2/a0
+amibli_gayle	movem.l	d1/a0-a1,-(a7)
+		lea	(amibl_cardres,pc),a1
+		jsr	(_LVOOpenResource,a6)
+		movem.l	(a7)+,d1/a0-a1
+		tst.l	d0
 		rts
 
 ;----------------------------------------
@@ -1060,6 +1052,7 @@ amibl_trc_cdvol		dc.b	"Amiblaster: base volume %ld %% (ENV:Amiblaster/CDVolume)"
 amibl_trc_nogayle	dc.b	"Amiblaster: no Gayle found, clockports not searched",0
 amibl_trc_nocard	dc.b	"Amiblaster: no card found at the clockports",0
 amibl_trc_inuse		dc.b	"Amiblaster: card is in use by %s",0
+amibl_cardres		dc.b	"card.resource",0
 amibl_mhiname		dc.b	"mhiamiblaster.library",0
 amibl_ahiname		dc.b	"amiblaster.audio",0
 amibl_trc_card		dc.b	"Amiblaster: card found at $%lx",0
