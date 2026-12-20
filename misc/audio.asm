@@ -5,6 +5,7 @@
 ;  :History.	2026-10-25 created
 ;		2026-11-13 WHDLAUDF_COUNT added
 ;		2026-11-15 WHDLAUDC_CALLBACK added
+;		2026-12-20 test for ciab timer interrupts (level 6) added
 ;  :Requires.	WHDLoad 21+, option Audio/K set to a directory containing track01.<ext> .. track09.<ext>
 ;		whdload audio.slave audio=cdda nowritecache trace
 ;  :Copyright.	Public Domain
@@ -22,13 +23,18 @@
 ;	s		get status via normal call
 ;	o		resload_SaveFile to force a switch to the OS (suspend/resume)
 ;	h		disable ports interrupt for 2 seconds (fifo underrun)
+;	t		toggle ciab timer A interrupt (level 6), resets the counters
 ;	q		quit
 ; displayed:
 ;	result of WHDLAUDC_CALLBACK, number of callbacks and last track passed
 ;	status from the main loop and from the VBI (fast path of WHDLAUDC_STATUS)
 ;	ports interrupts per VBI, maximum and per second
-;	last 18 commands with result and duration (measured via ciab tod/hsyncs),
-;	oldest first, scrolls up if more than 18 commands
+;	ciab timer interrupts per second (50 VBIs) and minimum since start, expected
+;		are 200-201 on PAL and 168-169 on NTSC, less means lost interrupts
+;	spurious = level 6 interrupts without a ciab timer request, e.g. caused by
+;		audio hardware using INT6 and not hidden by WHDLoad, should stay 0
+;	last 17 commands with result and duration (measured via ciab tod/hsyncs),
+;	oldest first, scrolls up if more than 17 commands
 
 	INCLUDE	whdload.i
 	INCLUDE	whdmacros.i
@@ -45,7 +51,7 @@
 ;======================================================================
 ; entry of the command history
 
-HISTSIZE	= 18			;commands shown, y=60..166, help starts at y=170
+HISTSIZE	= 17			;commands shown, y=66..166, help starts at y=170
 
 	STRUCTURE	HistEntry,0
 		APTR	he_name		;command name
@@ -86,10 +92,17 @@ HISTSIZE	= 18			;commands shown, y=60..166, help starts at y=170
 		ULONG	v_cbavail	;result of WHDLAUDC_CALLBACK
 		ULONG	v_cbcount	;callbacks received
 		ULONG	v_cbtrack	;track of the last callback
+		ULONG	v_ciabcnt	;ciab timer interrupts counter, only changed by level 6
+		ULONG	v_ciablast	;v_ciabcnt at start of actual second
+		ULONG	v_ciabsec	;ciab timer interrupts during last second
+		ULONG	v_ciabmin	;minimum ciab timer interrupts per second
+		ULONG	v_spurious	;level 6 interrupts without ciab timer request
 		STRUCT	v_hist,HISTSIZE*he_SIZEOF	;command history, oldest first
 		BYTE	v_volkey	;volume key pressed: 1 = up, -1 = down, 0 = none
 		UBYTE	v_newkey	;last pressed rawkey, 0 = none
 		BYTE	v_histnew	;history changed, must be redrawn
+		BYTE	v_ciabon	;ciab timer is running
+		BYTE	v_ciabskip	;actual second is incomplete, do not evaluate
 		ALIGNLONG
 		LABEL	v_SIZEOF
 
@@ -149,6 +162,9 @@ MEMSCREEN	= $10000
 
 VOLSTEPMAX	= $200
 HOLDFRAMES	= 100
+
+CIABTIMER	= 3547			;eclocks, 709379/3547 = 200 Hz on PAL
+CIABMININIT	= 999			;no complete second measured
 
 	;clear screen
 		lea	(MEMSCREEN),a0
@@ -235,6 +251,8 @@ _keys		moveq	#0,d0
 		beq	.save
 		cmp.b	#$25,d0			;h
 		beq	.hold
+		cmp.b	#$14,d0			;t
+		beq	.ciab
 		cmp.b	#$36,d0			;n
 		beq	.play99
 		subq.b	#1,d0			;1..9 = $01..$09
@@ -291,6 +309,29 @@ _keys		moveq	#0,d0
 
 .hold		move.l	#HOLDFRAMES,(v_holdcnt,a4)
 		move	#INTF_PORTS,(intena,a6)
+		rts
+
+;the level 6 vector is set on first use only, so without using this key it can
+;be tested that no level 6 handler is required for audio hardware using INT6
+;INTF_EXTER stays enabled on switching off because the audio hardware may need it
+.ciab		lea	(_ciab),a0
+		move.b	#CIAICRF_TA,(ciaicr,a0)	;disable interrupt
+		clr.b	(ciacra,a0)		;stop timer
+		not.b	(v_ciabon,a4)
+		beq	.rts
+		lea	(_int78,pc),a1
+		move.l	a1,($78)
+		st	(v_ciabskip,a4)
+		clr.l	(v_ciabsec,a4)
+		move.l	#CIABMININIT,(v_ciabmin,a4)
+		clr.l	(v_spurious,a4)
+		move.b	#(CIABTIMER-1)&$ff,(ciatalo,a0)
+		move.b	#(CIABTIMER-1)>>8,(ciatahi,a0)
+		tst.b	(ciaicr,a0)		;clear old requests
+		move	#INTF_EXTER,(intreq,a6)
+		move.b	#CIAICRF_SETCLR|CIAICRF_TA,(ciaicr,a0)
+		move.b	#CIACRAF_LOAD|CIACRAF_START,(ciacra,a0)
+		move	#INTF_SETCLR|INTF_EXTER,(intena,a6)
 		rts
 
 .quit		pea	TDREASON_OK
@@ -473,6 +514,22 @@ _display	moveq	#2*LINE+1,d1
 		bsr	_ps
 		add	#3*4,a7
 
+	;ciab timer interrupts
+		addq.l	#LINE,d1
+		move.l	(v_spurious,a4),-(a7)
+		move.l	(v_ciabmin,a4),-(a7)
+		move.l	(v_ciabsec,a4),-(a7)
+		lea	_off,a0
+		tst.b	(v_ciabon,a4)
+		beq	.ciaboff
+		lea	_on,a0
+.ciaboff	move.l	a0,-(a7)
+		moveq	#0,d0
+		lea	_fmt_ciab,a0
+		move.l	a7,a1
+		bsr	_ps
+		add	#4*4,a7
+
 	;hold ports
 		addq.l	#LINE,d1
 		lea	_fmt_nohold,a0
@@ -550,6 +607,24 @@ _int68		subq.l	#4,a7			;space for the jump address
 		rts
 
 ;--------------------------------
+; level 6 interrupt, count ciab timer interrupts
+; icr must be read before intreq is cleared, otherwise the still active ciab
+; would set the request again
+
+_int78		movem.l	d0/a0,-(a7)
+		move.b	(_ciab+ciaicr),d0
+		move	#INTF_EXTER,(_custom+intreq)
+		lea	(_vars,pc),a0
+		btst	#CIAICRB_TA,d0
+		beq	.spurious
+		addq.l	#1,(v_ciabcnt,a0)
+		bra	.end
+.spurious	addq.l	#1,(v_spurious,a0)
+.end		tst	(_custom+intreqr)
+		movem.l	(a7)+,_MOVEMREGS
+		rte
+
+;--------------------------------
 ; keyboard callback, called from the level 2 interrupt
 ; IN:	d0 = rawkey
 ; OUT:	all registers preserved
@@ -595,6 +670,21 @@ _vbi		movem.l	d0-d1/a0-a1/a4,-(a7)
 		move.l	#50,(v_seccnt,a4)
 		move.l	(v_portssum,a4),(v_portssec,a4)
 		clr.l	(v_portssum,a4)
+	;ciab timer interrupts per second, the counter is never cleared because
+	;level 6 may interrupt here
+		move.l	(v_ciabcnt,a4),d0
+		move.l	d0,d1
+		sub.l	(v_ciablast,a4),d0
+		move.l	d1,(v_ciablast,a4)
+		tst.b	(v_ciabon,a4)
+		beq	.nosec
+		tst.b	(v_ciabskip,a4)
+		sf	(v_ciabskip,a4)
+		bne	.nosec
+		move.l	d0,(v_ciabsec,a4)
+		cmp.l	(v_ciabmin,a4),d0
+		bhs	.nosec
+		move.l	d0,(v_ciabmin,a4)
 .nosec
 	;status from interrupt (fast path)
 		moveq	#WHDLAUDC_STATUS,d0
@@ -740,6 +830,7 @@ _fmt_mode	dc.b	"loop=%s  count=%ld  volume=$%04lx",0
 _fmt_callback	dc.b	"callback available=%ld  count=%ld  last track=%2ld",0
 _fmt_status	dc.b	"status main=%2ld  vbi=%2ld  playtime=%2ld:%02ld.%02ld  ",0
 _fmt_ports	dc.b	"ports ints  last-vbi=%2ld  max-vbi=%2ld  last-sec=%3ld",0
+_fmt_ciab	dc.b	"ciab timer %s  last-sec=%3ld  min-sec=%3ld  spurious=%-6ld",0
 _fmt_hold	dc.b	"ports interrupt disabled for %3ld frames",0
 _fmt_nohold	dc.b	"                                        ",0
 _fmt_hist	dc.b	"%-6s d1=%-5ld d2=%ld d3=%ld result=%-2ld %6ld lines %5ld ms",0
@@ -755,7 +846,7 @@ _help		dc.b	"1-9 play track 1-9            n play track 99",0
 		dc.b	"l loop                        space stop",0
 		dc.b	"cursor up/down (hold) volume  s status",0
 		dc.b	"o savefile (os switch)        h disable ports int for 2s",0
-		dc.b	"c count 0-9 (0 = no WHDLAUDF_COUNT)  q quit",0
+		dc.b	"c count 0-9 (0 = no WHDLAUDF_COUNT)  q quit  t ciab timer",0
 		dc.b	0
 	EVEN
 
