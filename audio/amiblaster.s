@@ -132,8 +132,14 @@ amibl_driver	dc.l	amibl_name
 amibl_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		lea	(_vars,pc),a3		;A3 = vars
 		move.l	(4),a6
-	;the clockports exist only on machines with Gayle (A600, A1200)
-		bsr	amibli_gayle
+	;the clockports at $d80000 exist only on machines with Gayle (A600,
+	;A1200), reading them on other machines may cause bus errors or disturb
+	;other hardware; card.resource exists only on machines with Gayle
+	;(PCMCIA), so the hardware is not touched (the Gayle id register is near
+	;the Fat Gary/Ramsey registers of A3000/A4000)
+		lea	(amibl_cardres,pc),a1
+		jsr	(_LVOOpenResource,a6)
+		tst.l	d0
 		bne	.gayle
 		lea	(amibl_trc_nogayle,pc),a0
 		bra	.nohw
@@ -194,23 +200,6 @@ amibl_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		lea	(amibl_err_vs,pc),a0
 		moveq	#WAUDINIT_ERROR,d0
 .end		movem.l	(a7)+,_MOVEMREGS
-		rts
-
-;----------------------------------------
-; check for Gayle (A600, A1200), only these have the clockports at $d80000
-; reading the clockport area on other machines may cause bus errors or
-; disturb other hardware
-; card.resource exists only on machines with Gayle (PCMCIA), the hardware
-; is not touched (the Gayle id register is near the Fat Gary/Ramsey
-; registers of A3000/A4000)
-; IN:	a6 = APTR execbase
-; OUT:	d0 = APTR card.resource or 0, flags set
-
-amibli_gayle	movem.l	d1/a0-a1,-(a7)
-		lea	(amibl_cardres,pc),a1
-		jsr	(_LVOOpenResource,a6)
-		movem.l	(a7)+,d1/a0-a1
-		tst.l	d0
 		rts
 
 ;----------------------------------------
