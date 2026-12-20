@@ -38,9 +38,14 @@
 ; input of the card remains audible while a track plays
 ;############################################################################
 
+	IFND EXEC_EXECBASE_I
+	INCLUDE	exec/execbase.i
+	ENDC
+
 ABL_FIRST		= $d80001	;first clockport slot
 ABL_LAST		= $d9c001	;last clockport slot
 ABL_STEP		= $4000
+ABL_GAYLEID		= $de1000	;Gayle id register
 
 ABR_LO			= $00		;SCI data low byte
 ABR_HI			= $04		;SCI data high byte
@@ -152,10 +157,24 @@ amibl_driver	dc.l	amibl_name
 amibl_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		lea	(_vars,pc),a3		;A3 = vars
 		move.l	(4),a6
-		bsr	amibli_findcard
+	;the clockports exist only on machines with Gayle (A600, A1200)
+		bsr	amibli_gayle
+		beq	.nocard
+	;the card must not be used by mhiamiblaster.library or the AHI driver
+		bsr	amibli_inuse
+		beq	.free
+		move.l	d0,(a7)
+		lea	(amibl_trc_inuse,pc),a0
+		move.l	a7,a1
+		bsr	_trace
+		lea	(amibl_err_inuse,pc),a0
+		moveq	#WAUDINIT_ERROR,d0
+		bra	.end
+
+.free		bsr	amibli_findcard
 		move.l	d0,(abv_base,a3)
 		bne	.found
-		lea	(amibl_trc_nocard,pc),a0
+.nocard		lea	(amibl_trc_nocard,pc),a0
 		sub.l	a1,a1
 		bsr	_trace
 		moveq	#WAUDINIT_NOHW,d0
@@ -256,6 +275,60 @@ amibli_getcdvol	movem.l	d1-d4/a0-a2/a6,-(a7)
 		jsr	(_LVOCloseLibrary,a6)
 .nodos		move.l	d4,d0
 		movem.l	(a7)+,d1-d4/a0-a2/a6
+		rts
+
+;----------------------------------------
+; check for Gayle (A600, A1200), only these have the clockports at $d80000
+; reading the clockport area on other machines may cause bus errors or
+; disturb other hardware
+; Gayle id: write to $de1000, then bit 7 of 4 reads gives %1101
+; IN:	-
+; OUT:	d0 = BOOL Gayle present, flags set
+
+amibli_gayle	movem.l	d1-d2/a0,-(a7)
+		lea	(ABL_GAYLEID),a0
+		clr.b	(a0)
+		moveq	#0,d0
+		moveq	#3,d2
+.read		move.b	(a0),d1
+		add.b	d1,d1			;bit 7 -> X
+		addx	d0,d0
+		dbf	d2,.read
+		cmp	#%1101,d0
+		seq	d0
+		ext	d0
+		ext.l	d0
+		movem.l	(a7)+,d1-d2/a0
+		rts
+
+;----------------------------------------
+; check if mhiamiblaster.library or amiblaster.audio (AHI) is opened
+; IN:	a6 = APTR execbase
+; OUT:	d0 = APTR name of the library using the card or 0, flags set
+
+amibli_inuse	movem.l	d1/a0-a2,-(a7)
+		jsr	(_LVOForbid,a6)
+		lea	(amibl_mhiname,pc),a2
+		bsr	.check
+		bne	.end
+		lea	(amibl_ahiname,pc),a2
+		bsr	.check
+.end		jsr	(_LVOPermit,a6)		;preserves all registers
+		movem.l	(a7)+,d1/a0-a2
+		tst.l	d0
+		rts
+
+.check		lea	(LibList,a6),a0
+		move.l	a2,a1
+		jsr	(_LVOFindName,a6)
+		tst.l	d0
+		beq	.ret
+		move.l	d0,a0
+		moveq	#0,d0
+		tst	(LIB_OPENCNT,a0)
+		beq	.ret
+		move.l	a2,d0
+.ret		tst.l	d0
 		rts
 
 ;----------------------------------------
@@ -992,9 +1065,13 @@ amibl_dosname		dc.b	"dos.library",0
 amibl_cdvolvar		dc.b	"Amiblaster/CDVolume",0
 amibl_trc_cdvol		dc.b	"Amiblaster: base volume %ld %% (ENV:Amiblaster/CDVolume)",0
 amibl_trc_nocard	dc.b	"Amiblaster: no card found at the clockports",0
+amibl_trc_inuse		dc.b	"Amiblaster: card is in use by %s",0
+amibl_mhiname		dc.b	"mhiamiblaster.library",0
+amibl_ahiname		dc.b	"amiblaster.audio",0
 amibl_trc_card		dc.b	"Amiblaster: card found at $%lx",0
 amibl_trc_ok		dc.b	"Amiblaster: codec initialized, VS1063a patches 2.6 loaded",0
 amibl_trc_vsfail	dc.b	"Amiblaster: VS1063 codec is not responding (aictrl=$%lx)",0
 amibl_trc_stat		dc.b	"Amiblaster: plays=%ld irqs=%ld feeds=%ld capped=%ld words=%ld cancels=%ld resets=%ld",0
 amibl_err_vs		dc.b	"Amiblaster: VS1063 codec is not responding",0
+amibl_err_inuse		dc.b	"Amiblaster: card is in use (MHI or AHI)",0
 	EVEN
