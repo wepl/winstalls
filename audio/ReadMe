@@ -151,9 +151,6 @@ Amiblaster CP driver (amiblaster.s)
   the same VS1063a patches 2.6, volume as AmiGUS
 - the codec is initialized like mhiamiblaster.library 1.6 does it; the AD
   mixer is enabled, so Paula fed into the line input of the card stays audible
-- ENV:Amiblaster/CDVolume (0..100, percent, read on init) scales the volume of
-  the installed program, e.g. to balance the music against the Paula effects;
-  default 100
 - the card signals "fifo wants data" (6144 words fifo, fill level not
   readable) only via INT6, therefore the driver sets WAUDF_INT6 and waud_irq
   is called on level 6 interrupts; the card interrupt is enabled only while a

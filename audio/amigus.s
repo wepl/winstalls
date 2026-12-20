@@ -5,6 +5,8 @@
 ;  :History.	18.10.26 moved from WHDLoad.Audio.asm into separate file
 ;		18.10.26 AmiGUS mini support (interrupt via Gayle)
 ;		27.10.26 AmiGUS: VS1063a patches 2.6 of VLSI are loaded
+;		20.12.26 codec constants, volume table and patch loader moved
+;			 into vs1063a.s, amigus_exts is vs_exts
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
 ;  :Translator.	Barfly, Vasm
@@ -85,36 +87,14 @@ AGCSPIB_VSBUSY		= 14		;vs1063 busy (!DREQ)
 
 AGC_FIFO_WORDS		= 2048
 AGC_WATERMARK		= 1024		;words
-AGC_ENDFILLBYTES	= 12288		;end fill bytes after stream (FLAC requires 12288)
-AGC_CANCELBYTES		= 2048		;max end fill bytes until SM_CANCEL is cleared
 AGC_SPITIMEOUT		= 100000
 AGC_DRAINTIMEOUT	= 5000000	;the decoder plays the rest of the fifo
 AGC_CANCELWAIT		= 50000		;SCI reads, about one second
 AGC_RLOGSIZE		= 8		;resets logged
 
-	;VS1063 SCI registers
-SCI_MODE		= 0
-SCI_STATUS		= 1
-SCI_CLOCKF		= 3
-SCI_WRAM		= 6
-SCI_WRAMADDR		= 7
-SCI_HDAT0		= 8
-SCI_HDAT1		= 9
-SCI_VOL			= $b
-
-SM_LAYER12		= $0002
-SM_RESET		= $0004
-SM_CANCEL		= $0008
-SM_SDINEW		= $0800
-SM_CLK_RANGE		= $4000
-SC_MULT_5_0X		= $e000
-VS_ENDFILL		= $c0c6
-VS_GPIO_DDR		= $c017
-VS_I2S_CONFIG		= $c040
+	;VS1063 configuration of the AmiGUS, other constants are in vs1063a.s
 VS_GPIO_DDR_I2S		= $d0		;GPIO4/6/7 (LROUT/SCLK/SDATA) as outputs
 VS_I2S_CONFIG_192K	= $06		;I2S enable, 192 kHz
-VS_HDAT1_FLAC		= $664c		;"fL"
-VS_CANCELFILL		= 2052		;end fill bytes on stop, FLAC requires AGC_ENDFILLBYTES
 
 	;state
 AGS_IDLE		= 0		;not playing
@@ -167,7 +147,7 @@ AGS_FINISHED		= 3		;everything fed
 	CNOP 0,4
 amigus_driver	dc.l	amigus_name
 		dc.l	amigus_init
-		dc.l	amigus_exts
+		dc.l	vs_exts
 		dc.l	_vars+agv_mem
 		dc.l	amigus_exit
 		dc.l	amigus_play
@@ -477,30 +457,12 @@ amigus_resume	move.l	(_vars+agv_codec,pc),a0
 
 amigus_volume	move.l	a3,-(a7)
 		lea	(_vars,pc),a3
-		moveq	#-2,d1			;$fe = silent
-		tst	d0
-		beq	.set
-		lsr	#8,d0			;0..127
-		move.b	(.voltab,pc,d0.w),d1
-.set		move.b	d1,d0
-		lsl	#8,d0
-		move.b	d1,d0			;left/right
+		bsr	vs_volume
 		move	d0,(agv_volume,a3)
 		move.l	(agv_codec,a3),a0
 		bsr	amigusi_setvol
 		move.l	(a7)+,a3
 		rts
-
-	;attenuation in 0.5 dB steps for volume>>8
-	;-40*log10((i+0.5)*256/32767), i = 0..127
-.voltab		dc.b	96,77,68,63,58,55,52,49,47,45,43,42,40,39,38,37
-		dc.b	36,35,34,33,32,31,30,29,29,28,27,27,26,25,25,24
-		dc.b	24,23,23,22,22,21,21,20,20,20,19,19,18,18,18,17
-		dc.b	17,17,16,16,15,15,15,15,14,14,14,13,13,13,12,12
-		dc.b	12,12,11,11,11,11,10,10,10,10,9,9,9,9,8,8
-		dc.b	8,8,8,7,7,7,7,7,6,6,6,6,6,5,5,5
-		dc.b	5,5,5,4,4,4,4,4,4,3,3,3,3,3,3,2
-		dc.b	2,2,2,2,2,1,1,1,1,1,1,1,0,0,0,0
 
 ;----------------------------------------
 ; interrupt routine
@@ -617,7 +579,7 @@ amigusi_fill	movem.l	d3-d4/a2,-(a7)
 		bra	.loop
 	;without loop switch to feeding end fill bytes
 .noloop		bsr	amigusi_getendfill
-		move.l	#AGC_ENDFILLBYTES/4,(agv_endcnt,a3)
+		move.l	#VS_ENDFILLBYTES/4,(agv_endcnt,a3)
 		move	#AGS_ENDFILL,(agv_state,a3)
 		bra	.endfill
 
@@ -694,7 +656,7 @@ amigusi_cancel	move.l	d2,-(a7)
 		move.l	#(VS_CANCELFILL+3)/4,d1
 		cmp	#VS_HDAT1_FLAC,(agv_cfmt,a3)
 		bne	.setcnt
-		move.l	#AGC_ENDFILLBYTES/4,d1
+		move.l	#VS_ENDFILLBYTES/4,d1
 .setcnt		move.l	d1,(agv_endcnt,a3)
 	;send end fill bytes in blocks of 32 bytes
 .sendfill	move.l	(agv_endcnt,a3),d2
@@ -718,7 +680,7 @@ amigusi_cancel	move.l	d2,-(a7)
 		bne	.spi
 	;send end fill bytes until SM_CANCEL is cleared, each block is
 	;checked after it has been transferred to the decoder
-		move	#AGC_CANCELBYTES/32-1,d2
+		move	#VS_CANCELBYTES/32-1,d2
 .loop		bsr	amigusi_fill32
 		bne	.full
 		bsr	amigusi_drain
@@ -729,7 +691,7 @@ amigusi_cancel	move.l	d2,-(a7)
 		and	#SM_CANCEL,d0
 		beq	.canceled
 		dbf	d2,.loop
-	;not cleared after AGC_CANCELBYTES, check for about one second more
+	;not cleared after VS_CANCELBYTES, check for about one second more
 	;(datasheet 11.5.2)
 		move.l	#AGC_CANCELWAIT,d2
 .wait		moveq	#SCI_MODE,d0
@@ -846,7 +808,8 @@ amigusi_reset	bsr	amigusi_spifree
 		bne	.end
 		bsr	amigusi_vsinit
 		bne	.end
-		bsr	amigusi_patch
+		lea	(amigusi_spiwrite,pc),a1
+		bsr	vs_patch
 		bne	.end
 		bsr	amigusi_restartwait
 		bne	.end
@@ -873,43 +836,6 @@ amigusi_restartwait
 		beq	.end
 		moveq	#-1,d0
 .end		rts
-
-;----------------------------------------
-; load the VS1063a patches package of VLSI, the last write to SCI_AIADDR
-; starts the patches and restarts the system
-; the data are compressed, each entry is: register, count, if count bit 15
-; is set the next word is written count&$7fff times, otherwise count words
-; follow which are written one after another
-; IN:	a0 = APTR codec base
-; OUT:	d0 = LONG 0 = success, Z-flag set accordingly
-;	d1/a1 destroyed
-
-amigusi_patch	movem.l	d2-d3/a2,-(a7)
-		lea	(amigus_patches,pc),a2
-		lea	(amigus_patches_end,pc),a1
-.next		move	(a2)+,d2		;register
-		move	(a2)+,d3		;count
-		bclr	#15,d3
-		beq	.copynext
-	;run, write next word count times
-		move	(a2)+,d1
-		bra	.runnext
-.run		move	d2,d0
-		bsr	amigusi_spiwrite	;preserves d1
-		bne	.end
-.runnext	dbf	d3,.run
-		bra	.check
-	;copy, write count words
-.copy		move	d2,d0
-		move	(a2)+,d1
-		bsr	amigusi_spiwrite
-		bne	.end
-.copynext	dbf	d3,.copy
-.check		cmp.l	a1,a2
-		blo	.next
-		moveq	#0,d0
-.end		movem.l	(a7)+,_MOVEMREGS
-		rts
 
 ;----------------------------------------
 ; write 32 end fill bytes into the fifo, wait for space before
@@ -1106,7 +1032,6 @@ amigusi_spiwait	movem.l	d0-d1,-(a7)
 
 amigus_name		dc.b	"AmiGUS",0
 amigus_libname		dc.b	"amigus.library",0
-amigus_exts		dc.b	"mp3",0,"ogg",0,"flac",0,"wav",0,"aac",0,"m4a",0,"wma",0,0
 amigus_trc_nolib	dc.b	"AmiGUS: amigus.library not found",0
 amigus_trc_nocard	dc.b	"AmiGUS: no card found",0
 amigus_trc_card		dc.b	"AmiGUS: card '%s' type=$%x hwrev=$%lx fwrev=$%lx fwdate=%d-%02d-%02d %02d:%02d codec=$%lx pcm=$%lx",0
@@ -1127,12 +1052,4 @@ amigus_err_vs		dc.b	"AmiGUS: VS1063 codec is not responding",0
 amigus_err_noacc	dc.b	"AmiGUS: codec registers not accessible, card config may be invalid (check with AmiGUS flash tool)",0
 amigus_err_inuse	dc.b	"AmiGUS: codec is in use by another program",0
 	EVEN
-
-;----------------------------------------
-; VS1063a patches package 2.6 (2025-10-09) of VLSI Solution, from
-; https://www.vlsi.fi/en/support/software/vs10xxpatches.html
-; vs1063a-patches.plg converted into big endian words (UWORD plugin[])
-
-amigus_patches		INCBIN	"vs1063a-patches.bin"
-amigus_patches_end
 

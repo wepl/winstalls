@@ -10,6 +10,7 @@
 ;		11.12.26 V1.1: ZZ9000AX driver added (zz9000.s, by Dimitris Panokostas)
 ;		18.12.26 V1.2: A314TD driver added (a314.s, by GT76)
 ;		20.12.26 V1.3: Amiblaster CP driver added (amiblaster.s, by GT76)
+;		20.12.26 common parts of the VS1063a drivers moved into vs1063a.s
 ;  :Requires.	WHDLoad 21+
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -171,6 +172,7 @@ _trace		move.l	(_base+waud_trace,pc),-(a7)
 ;============================================================================
 ; drivers
 
+	INCLUDE	vs1063a.s
 	INCLUDE	amigus.s
 	INCLUDE	zz9000.s
 	INCLUDE	a314.s
