@@ -159,7 +159,7 @@ A3PB_QUERY		= 3		;'Q' 'Y' after resume
 	CNOP 0,4
 a314_driver	dc.l	a314_name
 		dc.l	a314_init
-		dc.l	amigus_exts		;ffmpeg/mpg123 on the Pi
+		dc.l	vs_exts			;ffmpeg/mpg123 on the Pi, same formats
 		dc.l	_vars+a3v_mem
 		dc.l	a314_exit
 		dc.l	a314_play
