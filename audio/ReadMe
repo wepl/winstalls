@@ -161,3 +161,37 @@ Amiblaster CP driver (amiblaster.s)
   if that fails the codec is reset
 - the trace file shows the slot of the card, the base volume and on exit
   statistics (plays, irqs, feeds, capped, words, cancels, resets)
+
+Prelude/MPEGit driver (prelude.s)
+---------------------------------
+
+- supported card: Prelude (A.C.T., Zorro II) with the MPEG decoder module
+  MPEGit (Micronas MAS3507D), no library required; the Prelude 1200 and a
+  Prelude without this module are not supported (WAUDINIT_NOHW)
+- supported format: mp3 (MPEG 1/2/2.5 Layer III), decoded in hardware, ID3
+  tags are skipped
+- if mhimpegit.library is opened by another program audio is disabled
+- the decoder clock is read from ENV:Prelude/MPEGitClock (MHz, 14.31..14.73,
+  default 14.31818) like prelude.library does
+- the module signals "fifo wants data" via INT6, therefore the driver sets
+  WAUDF_INT6 and waud_irq is called on level 6 interrupts; the installed
+  program must not disable the level 6 interrupt (INTF_EXTER), otherwise
+  there is no music
+- the module also raises INT6 without requesting data; level 6 interrupts of
+  unknown origin are passed to the installed program only if INT6 stays
+  asserted for 2 raster lines, as CIA-B does until its icr is read, therefore
+  interrupts of CIA-B are delayed by up to 0.2 ms
+- the decoder is connected to the AUX1 input of the Prelude mixer, volume
+  $0..$7fff is mapped to its steps of 1.5 dB (0..-34.5 dB, 0 = mute), all other
+  mixer settings are not changed, AUX1 is restored on exit
+- the data is written in chunks of max 512 bytes, so level 6 interrupts are
+  blocked for about 2 ms only
+- after the first track silent frames are fed also while nothing is played,
+  because the module raises INT6 permanently for some time if the fifo runs
+  empty
+- the fifo cannot be flushed, on stop AUX1 is muted and the rest plays out;
+  a new track starts with some silent frames (depending on the fifo size),
+  after a track which has reached its end the next one is appended directly
+- the trace file shows the card, the fifo size, the clock and on exit
+  statistics (plays, irqs, cia and noreq while playing/not playing, capped,
+  bytes)
