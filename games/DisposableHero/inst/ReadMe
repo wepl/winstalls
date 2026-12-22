@@ -14,13 +14,20 @@
  in the WHDLoad package.
  To install from a different drive than DF0: select installation mode Expert.
 
- The installed program requires 1.0 MB ChipMem and 0.5 MB OtherMem (disk version)
-                                0.5 MB ChipMem and 1.0 MB OtherMem (fast disk version)
+ The disk version requires WHDLoad 20+, the CD32 version requires WHDLoad 21+.
+
+ The installed program requires 0.5 MB ChipMem and 0.5 MB OtherMem (disk version)
+                             or 1.0 MB ChipMem (disk version with Tooltype
+                                "MemConfig=1")
                                 2.0 MB ChipMem and 0.5 MB OtherMem (CD32 version)
+
+ The alternate memory configuration of the disk version can also be selected in
+ the splash window. The default one replaces the separate 'fast' Slave of former
+ versions, if there are problems try Tooltype NOCACHE or "MemConfig=1".
 
  It can be quit by pressing Prtscr (key can be changed with Tooltype "QuitKey=").
 
- The game requires an installed A600/A1200/A4000 Kickstart 3.1 image.
+ The CD32 version requires an installed A600/A1200/A4000 Kickstart 3.1 image.
  The kickstart image must be located in the directory "Devs:Kickstarts" and
  must be named "kick40063.A600", "kick40068.A1200" or "kick40068.A4000". The
  image can be extracted from a A600/A1200/A4000 with tools like 'GrabKick' or
@@ -30,6 +37,12 @@
  Additionally the file "kick40063.A600.RTB", "kick40068.A1200.RTB" or
  "kick40068.A4000.RTB" must be installed in the same directory as the kickstart
  image. It can be found in the archive "util/boot/skick346.lha" on aminet.
+
+ CD32 version: the CD audio tracks can be played via WHDLoad. This requires
+ audio hardware supported by WHDLoad. The CD audio tracks 2-16 must be
+ compressed (e.g. MP3) and copied manually as Track02.mp3 .. Track16.mp3 into
+ the directory "data-da" created by the installer. Then enable the Tooltype
+ "Audio=data-da" in the icon (remove the leading ';').
 
  If you have problems with this installation please try and get a newer
  version of this package from the WHDLoad WWW-Page. If that doesn't help try
@@ -41,6 +54,14 @@
    http://www.whdload.de/
  or   aminet:dev/misc/whdload#?
  and  aminet:game/patch/
+
+ Source: https://github.com/wepl/winstalls/tree/master/games/DisposableHero
+
+ version 1.8 (22.12.26) done by Wepl
+ - disk version: one Slave supporting both memory configurations (MemConfig)
+ - CD32 version: CD audio tracks are played via WHDLoad (requires WHDLoad 21)
+ - CD32 version: uses the current kickstart emulation
+ - new install script
 
  version 1.7 (17.05.20) done by C-Fou!
  - slave structure fixed (bad name)

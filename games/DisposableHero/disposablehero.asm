@@ -1,51 +1,42 @@
-_FAST	; to use $80000 fast mem if not at $80000
 ;*--------------------------------------------------------------------------- 
 ;	:Program.	Disposable Hero.asm
 ;	:Contents.	Slave for "Disposable Hero" from Digital integratio
 ;	:Author.	CFou!
 ;	:History.	03.04.06
-;	:Requires.	-
+;		22.12.26 repo import, fast slave replaced by ws_MemConfig
+;	:Requires.	WHDLoad 20+
 ;	:Copyright.	Public Domain 
 ;	:Language.	68000 Assembler 
-;	:Translator.	Barfly
+;	:Translator.	BASM 2.16, vasm
 ;	:To Do.
 ;---------------------------------------------------------------------------* 
-	IFD _FAST
-	OUTPUT	DisposableHero-fast.slave
-	else
-	OUTPUT	DisposableHero.slave
-	ENDC
-
+	IFD BARFLY
+	OUTPUT	"wart:di/disposablehero/DisposableHero.Slave"
 	BOPT	O+		;enable optimizing
 	BOPT	OG+		;enable optimizing
 	BOPT	ODd-		;disable mul optimizing
 	BOPT	ODe-		;disable mul optimizing
 	BOPT	w4-		;disable 64k warnings
 	BOPT	wo-		;disable optimizer warnings
-	;BOPT	c-		;loawcase	= uppervase
-	SUPER	
+	SUPER
+	ENDC
 
-	INCDIR	Include:
 	INCLUDE	whdload.i
 	INCLUDE	whdmacros.i
 
 lgsave		=	2048
 _DestLoad	=	$a000
-fastmem		=	$80000
+fastmem		=	$80000		;address used if there is no ExpMem
 
-	IFD _FAST
+;default memory configuration, for the alternate one see _memconfig
 CHIPMEMSIZE	=	$80000
 FASTMEMSIZE	=	$80000
-	else
-CHIPMEMSIZE	=	$80000*2
-FASTMEMSIZE	=	$80000*0
-	ENDC
 BASEMEM		=	CHIPMEMSIZE
 EXPMEM		=	FASTMEMSIZE
 
 _base
 		SLAVE_HEADER		;ws_Security + ws_ID
-		dc.w	17		;ws_Version
+		dc.w	20		;ws_Version
 		dc.w	WHDLF_NoError|WHDLF_EmulTrap|WHDLF_ClearMem|WHDLF_NoKbd	;ws_flags
 		dc.l	BASEMEM		;ws_BaseMemSize
 		dc.l	0		;ws_ExecInstall
@@ -62,28 +53,21 @@ _expmem		dc.l	EXPMEM		;ws_ExpMem
                 dc.l	0					;ws_kicksize
                 dc.w	0					;ws_kickcrc
                 dc.w	_config-_base				;ws_config   		; V17
+		dc.w	_memconfig-_base	;ws_MemConfig			; V20
 
 ;===========================================================================
 
-	IFD BARFLY
-	DOSCMD	"WDate	>T:date"
-	ENDC
-
 _data		dc.b	'data',0
-	IFD _FAST
-_name		dc.b	"Disposable Hero - fast- (disks version)",0
-	else
-_name		dc.b	"Disposable Hero (disks version) ",0
-	ENDC
+_name		dc.b	"Disposable Hero (disks version)",0
 _copy		dc.b	"1994 EUPHORIA ",0
 _info		dc.b	"Install done by CFou!",10
-		dc.b	"Version 1.7 "
-	IFD BARFLY
-		INCBIN	"T:date"
-	ENDC
+		dc.b	"Version 1.8 "
+		INCBIN	".date"
 		dc.b	0
 _config		dc.b    0
 		even
+_memconfig	dc.l	$100000,0		;1 MiB Chip, no Exp
+		dc.l	0
 
 
 ;====================================================================== 
@@ -103,14 +87,10 @@ StackUSP=$45800
 		move.l	a0,$80
 	
 		LEA	_FastBaseAdr(PC),A0
-		move.l	_expmem(pc),(a0)
-
-	
-	IFD _FAST
-		;nothing
-	else
-		MOVE.L	#fastmem,(A0)
-	ENDC
+		move.l	_expmem(pc),d0		;0 if there is no ExpMem
+		bne	.expmem
+		move.l	#fastmem,d0
+.expmem		move.l	d0,(a0)
 
 		move.w	#$700,sr
 		move.l	(a0),a1
@@ -578,7 +558,7 @@ _load		lea	$17508,a1
 		bne	.no2
 		pea	_save(pc)
 		move.w	#$4eb9,$6c5c4
-		move.l	(a7)+,$6c5c4+2)
+		move.l	(a7)+,$6c5c4+2
 .no2		Movem.l (a7)+,d0-a6
 		rts
 

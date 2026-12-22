@@ -1,0 +1,29 @@
+#multiple-versions=y
+#sub-dir=data
+#highs-file=DisposableHero.save
+#P_SelectVersion-Name-0=Original disk version
+#P_SelectVersion-Name-1=CD32 version
+#P_SelectVersion-Code#1
+          (set #prefix-slave (cat #prefix "CD32"))
+#P_MakeImages#0
+      ;----- 0 = Original disk version - RawDIC
+      (set #last-file "Disk.2")		;last file the imager should create
+      (P_RawDIC)
+#P_MakeImages#1
+      ;----- 1 = CD32 version - Files
+      (message ("\nInsert your %s CD in any drive." @app-name))
+      (copyfiles
+        (help @copyfiles-help)
+        (source "dhero:")
+        (dest #dest)
+        (pattern "~(s|c)")
+      )
+      ;directory for the compressed CD audio tracks, must be copied manually
+      (makedir (tackon #dest-org "data-da")
+        (help @makedir-help)
+      )
+      ;tooltype for CD audio, disabled because tracks and hardware are required
+      (tooltype
+        (dest (tackon #dest-org #icon_newname))
+        (settooltype ";Audio" "data-da")
+      )

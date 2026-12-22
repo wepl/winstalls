@@ -2,26 +2,26 @@
 ;_Flash2
 ;_Flash3
 ;*---------------------------------------------------------------------------
-;  :Modul.      kick31.asm
-;  :Contents.   kickstart 3.1 booter
-;  :Author.     Wepl
-;  :Version.    $Id: kick31.asm 1.2 2003/04/06 20:30:52 wepl Exp $
+;  :Modul.      disposableherocd32.asm
+;  :Contents.   Slave for "Disposable Hero" CD32
+;  :Author.     CFou!, based on kick31.asm by Wepl
 ;  :History.    04.03.03 started
 ;               22.06.03 rework for whdload v16
-;  :Requires.   kick31.s
+;               22.12.26 repo import, kick31cd32.s replaced by kick31.s with
+;                        INIT_LOWLEVEL/INIT_NONVOLATILE/INIT_CDDEVICE
+;  :Requires.   kick31.s, WHDLoad 21+
 ;  :Copyright.  Public Domain
 ;  :Language.   68000 Assembler
-;  :Translator. Barfly V2.9
+;  :Translator. BASM 2.16, vasm
 ;  :To Do.
 ;---------------------------------------------------------------------------*
 
-        INCDIR  Includes:
         INCLUDE whdload.i
         INCLUDE whdmacros.i
         INCLUDE lvo/dos.i
 
         IFD BARFLY
-        OUTPUT  "DisposableHeroCD32.Slave"
+        OUTPUT  "wart:di/disposablehero/DisposableHeroCD32.Slave"
         BOPT    O+                              ;enable optimizing
         BOPT    OG+                             ;enable optimizing
         BOPT    ODd-                            ;disable mul optimizing
@@ -52,8 +52,11 @@ BOOTDOS
 HDINIT
 ;INITAGA
 ;INIT_AUDIO
+INIT_CDDEVICE
 ;INIT_GADTOOLS
+INIT_LOWLEVEL
 ;INIT_MATHFFP
+INIT_NONVOLATILE
 ;HRTMON
 ;IOCACHE        = 1024
 ;MEMFREE        = $200
@@ -64,39 +67,23 @@ HDINIT
 ;SETPATCH
 ;============================================================================
 
-slv_Version     = 17
+slv_Version     = 21             ;cddevice.s requires resload_Audio
 slv_Flags       = WHDLF_NoError|WHDLF_Examine|WHDLF_EmulTrap|WHDLF_NoKbd
 slv_keyexit     = $59   ;F10
 
 ;============================================================================
-DUMMY_CD_DEVICE = 1
-;USE_DISK_LOWLEVEL_LIB
-;USE_DISK_NONVOLATILE_LIB
 QUIT_AFTER_PROGRAM_EXIT
-        INCDIR 	sources:		; normal both incdir needed not working with new version
-        INCDIR 	sources:whdload/	; new version not working 18.5
-        INCDIR 	sources:whdload/jotd/	; new version not working 18.5
-	
 
-	INCLUDE	kick31cd32.s		; new version
+	INCLUDE	whdload/kick31.s
 
 ;============================================================================
-
-        IFD BARFLY
-        IFND    .passchk
-        DOSCMD  "WDate  >T:date"
-.passchk
-        ENDC
-        ENDC
 
 slv_CurrentDir          dc.b    "data",0
 slv_name                dc.b    "Disposable Hero CD32",0
 slv_copy                dc.b    "1994 Gremlin/Euphoria",0
 slv_info                dc.b    "Coded by CFou! using Wepl's KickEmul",10
-                dc.b    "Version 1.7 "
-        IFD BARFLY
-                INCBIN  "T:date"
-        ENDC
+                dc.b    "Version 1.8 "
+                INCBIN  ".date"
                 dc.b    0
 	IFGE slv_Version-17
 slv_config	;dc.b	"C1:X:HELP key to skip level:0;"
@@ -106,6 +93,7 @@ slv_config	;dc.b	"C1:X:HELP key to skip level:0;"
 		dc.b 	"BW;"
 		dc.b 0
 	ENDC
+slv_MemConfig	= slv_base				; disabled
         EVEN
 
 ;============================================================================
@@ -199,8 +187,6 @@ _bootdos
 ;               sub.l   a1,a1
 ;               lea     (_disk0b,pc),a1
 ;               bsr     _dos_assign
-
-                bsr _patch_cd32_libs
 
 .main
                 lea     _program1(pc),a0        ; "boot"
@@ -298,7 +284,7 @@ _args_end       dc.b    0
           even
 _saveregs       ds.l    11
 _saverts        dc.l    0
-;_dosbase        dc.l    0
+_dosbase        dc.l    0
 
 
 
