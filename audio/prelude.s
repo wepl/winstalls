@@ -82,8 +82,13 @@ PRL_CHUNKMAX		= 512		;limit for bytes written at once, a write needs
 					;about 4 us, longer blocking of the interrupts
 					;would lose fast CIA-B timer interrupts
 PRL_CHUNKS		= 64		;max chunks written per call
-PRL_REPEAT		= 3		;max raster lines until INT6 repeats
-PRL_PERSIST		= 2		;raster lines INT6 must persist to be CIA-B
+PRL_REPEAT		= 8		;max raster lines until INT6 repeats
+PRL_PERSIST		= 2		;raster lines INT6 must persist and
+PRL_REPEATS		= 4		;repeats required after that to be CIA-B
+PRL_SILENCEMIN		= 4096		;min fifo size assumed for silent frames, the
+					;detected size is too small if the fifo was
+					;not empty
+PRL_EXITWAIT		= 1500		;max ms to play out the fifo on exit
 PRL_HDRSIZE		= 32		;stored bytes of a silent frame
 
 	;state
@@ -125,6 +130,7 @@ PRST_STOPPED		= 5		;fifo may contain old data, AUX1 is muted,
 		UBYTE	prv_first		;raster line of the first unknown interrupt
 		UBYTE	prv_line		;raster line of the last unknown interrupt
 		UBYTE	prv_claimed		;<>0 the last unknown one has been claimed
+		UBYTE	prv_repeats		;repeats left until it is passed
 		UBYTE	prv_finpend		;<>0 finished has still to be reported
 		UBYTE	prv_savel		;saved AUX1 registers
 		UBYTE	prv_saver
@@ -164,16 +170,16 @@ prelude_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		lea	(prelude_trc_card,pc),a0
 		move.l	a7,a1
 		bsr	_trace
-		move.l	(prv_base,a3),a0
-		bsr	preli_detect
-		lea	(prelude_trc_nompeg,pc),a0
-		beq	.nohw
-	;the decoder must not be used by mhimpegit.library
+	;the decoder must not be used by mhimpegit.library, must be checked
+	;before the I2C lines are changed
 		bsr	preli_inuse
 		beq	.free
 		lea	(prelude_err_inuse,pc),a0
 		bra	.error
-.free
+.free		move.l	(prv_base,a3),a0
+		bsr	preli_detect
+		lea	(prelude_trc_nompeg,pc),a0
+		beq	.nohw
 	;stream fifo
 		move.l	(prv_base,a3),a0
 		bsr	preli_fifosize
@@ -660,13 +666,39 @@ preli_delay	move.l	d1,-(a7)
 
 ;----------------------------------------
 ; free Prelude
+; if AUX1 will be audible after restoring it, the rest of the track in the fifo
+; is replaced by silence before
+; the fifo is filled with interrupts disabled, because INT6 may be raised
+; permanently while it is empty and the interrupt servers of the operating system
+; would slow down the filling so much that it stays empty
 ; IN:	-
 ; OUT:	-
 
-prelude_exit	movem.l	d1/a3,-(a7)
+prelude_exit	movem.l	d1-d2/a3/a6,-(a7)
 		lea	(_vars,pc),a3
 		move.l	(prv_base,a3),a0
-		moveq	#PRC_AUX1L,d0
+		move.b	(prv_savel,a3),d0
+		and.b	(prv_saver,a3),d0
+		bmi	.restore		;both channels were muted
+		move	(prv_state,a3),d0
+		beq	.restore		;PRST_IDLE
+		cmp	#PRST_FINISHED,d0
+		beq	.restore
+		move.b	#PRC_MUTE,(prv_mute,a3)
+		bsr	preli_setvol
+		bsr	preli_silence
+		move	#PRST_TAIL,(prv_state,a3)
+		move	#PRL_EXITWAIT-1,d2
+		move.l	(4),a6
+.wait		jsr	(_LVODisable,a6)	;preserves all registers
+		bsr	preli_fill
+		jsr	(_LVOEnable,a6)		;preserves all registers
+		tst.l	d0			;WAUDIRQF_FINISHED
+		bne	.restore
+		moveq	#1,d0
+		bsr	preli_delay
+		dbf	d2,.wait
+.restore	moveq	#PRC_AUX1L,d0
 		move.b	(prv_savel,a3),d1
 		bsr	preli_codecwrite
 		moveq	#PRC_AUX1R,d0
@@ -800,8 +832,10 @@ preli_voltab	dc.w	30057,25290,21279,17904,15065,12675,10665,8974
 ; if the fifo does not want data it is unknown if the card or CIA-B has caused
 ; the interrupt; CIA-B keeps INT6 asserted until its icr is read, so interrupts
 ; of unknown origin are claimed (WAUDIRQF_HANDLED) and occur again immediately
-; while INT6 is asserted, they are passed to the installed program only if that
-; persists for PRL_PERSIST raster lines
+; while INT6 is asserted, they are passed to the installed program only if INT6
+; persists for PRL_PERSIST raster lines and has repeated PRL_REPEATS times after
+; that (only the bits 0-7 of the raster line are compared, so a single interrupt
+; some frames later may look like a repeat, therefore several ones are required)
 ; IN:	-
 ; OUT:	d0 = ULONG WAUDIRQF_*
 
@@ -836,6 +870,8 @@ prelude_irq	move.l	a3,-(a7)
 		sub.b	(prv_first,a3),d1
 		cmp.b	#PRL_PERSIST,d1
 		blo	.handled
+		subq.b	#1,(prv_repeats,a3)
+		bne	.handled
 		sf	(prv_claimed,a3)
 		subq.l	#1,(a1)
 		addq.l	#1,(prv_cias-prv_noreqs,a1)
@@ -843,11 +879,18 @@ prelude_irq	move.l	a3,-(a7)
 		bra	.end
 .first		move.b	d1,(prv_first,a3)
 		st	(prv_claimed,a3)
+		move.b	#PRL_REPEATS,(prv_repeats,a3)
 		addq.l	#1,(a1)
 .handled	moveq	#WAUDIRQF_HANDLED,d0
 		bra	.end
+	;report the end, a data request of the card must be served, an interrupt
+	;of CIA-B is not lost because it keeps INT6 asserted
 .pending	sf	(prv_finpend,a3)
-		moveq	#WAUDIRQF_FINISHED,d0
+		tst.b	(PRR_MPEG,a0)
+		bpl	.finished
+		addq.l	#1,(prv_irqs,a3)
+		bsr	preli_fill
+.finished	moveq	#WAUDIRQF_FINISHED|WAUDIRQF_HANDLED,d0
 .end		move.l	(a7)+,a3
 		rts
 
@@ -969,16 +1012,20 @@ preli_fill	movem.l	d2-d5/a2,-(a7)
 
 ;----------------------------------------
 ; prepare silent frames: a chunk is written only if the fifo wants data, so
-; the fifo never contains more than prv_fifo+prv_chunk bytes and all older data
-; has been read by the decoder after writing as many silent bytes, one
-; additional frame for the decoder itself
+; the fifo never contains more than prv_fifo+prv_chunk bytes (for prv_fifo at
+; least PRL_SILENCEMIN is assumed) and all older data has been read by the
+; decoder after writing as many silent bytes, one additional frame for the
+; decoder itself
 ; IN:	a3 = APTR vars
 ; OUT:	-
 ;	d0-d1 destroyed
 
 preli_silence	move.l	d2,-(a7)
 		move.l	(prv_fifo,a3),d2
-		add.l	(prv_chunk,a3),d2
+		cmp.l	#PRL_SILENCEMIN,d2
+		bhs	.size
+		move.l	#PRL_SILENCEMIN,d2
+.size		add.l	(prv_chunk,a3),d2
 		moveq	#0,d1
 		move	(prv_framelen,a3),d1
 		move.l	d1,d0			;one additional frame
