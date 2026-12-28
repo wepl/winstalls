@@ -1,0 +1,67 @@
+#multiple-versions=y
+#sub-dir=data
+#sol-file=Solution
+#P_SelectVersion-Name-0=OCS version
+#P_SelectVersion-Name-1=AGA version
+#P_SelectVersion-Code#0
+          (set #prefix-slave (cat #prefix "OCS"))
+#P_SelectVersion-Code#1
+          (set #prefix-slave (cat #prefix "AGA"))
+#P_MakeImages#0
+      ;----- 0 = OCS version - Files
+      (set #AD_disk "1")
+      (P_AskDisk)
+      (copyfiles
+        (help @copyfiles-help)
+        (source ("%s:" #AD_disk))
+        (dest #dest)
+        (pattern "DREAMWEB#?")
+      )
+#P_MakeImages#1
+      ;----- 1 = AGA version - Files
+      (set #AD_disk "1")
+      (P_AskDisk)
+      (copyfiles
+        (help @copyfiles-help)
+        (source ("%s:" #AD_disk))
+        (dest #dest)
+        (pattern "DREAMWEB.???")
+      )
+#P_MakeImages#99
+      ;----- both versions, AGA has one disk more
+      (set #AD_disk "2")
+      (P_AskDisk)
+      (copyfiles
+        (help @copyfiles-help)
+        (source ("%s:" #AD_disk))
+        (dest #dest)
+        (all)
+      )
+      (set #AD_disk "3")
+      (P_AskDisk)
+      (copyfiles
+        (help @copyfiles-help)
+        (source ("%s:" #AD_disk))
+        (dest #dest)
+        (all)
+      )
+      (set #AD_disk "4")
+      (P_AskDisk)
+      (copyfiles
+        (help @copyfiles-help)
+        (source ("%s:" #AD_disk))
+        (dest #dest)
+        (all)
+      )
+      (if (= #version 1)
+        (
+          (set #AD_disk "5")
+          (P_AskDisk)
+          (copyfiles
+            (help @copyfiles-help)
+            (source ("%s:" #AD_disk))
+            (dest #dest)
+            (all)
+          )
+        )
+      )

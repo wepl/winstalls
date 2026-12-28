@@ -2,21 +2,20 @@
 ;  :Modul.	dreamwebocs.asm
 ;  :Contents.	DreamWeb by Empire
 ;  :Author.	Wepl
-;  :Version.	$Id: dreamwebocs.asm 1.2 2007/12/04 20:40:53 user Exp user $
 ;  :History.	07.11.07 recreated from Dr.Zarkovs install (resourced)
 ;			 obsolete stuff removed, full caches now
 ;			 more fastmem for iocache, streplay fixed
 ;		04.12.07 intack fixed
 ;			 audvol fixed
 ;			 blitwait patched
+;		29.12.26 repo import, uses current kick13.s
 ;  :Requires.	kick13.s
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
-;  :Translator.	BASM 2.16, ASM-One 1.44, Asm-Pro 1.17, PhxAss 4.38
+;  :Translator.	BASM 2.16, vasm
 ;  :To Do.
 ;---------------------------------------------------------------------------*
 
-	INCDIR	Includes:
 	INCLUDE	whdload.i
 	INCLUDE	whdmacros.i
 	INCLUDE	lvo/dos.i
@@ -68,26 +67,17 @@ slv_keyexit	= $5d	;num*
 
 ;============================================================================
 
-	INCLUDE	Sources:whdload/kick13.s
+	INCLUDE	whdload/kick13.s
 
 ;============================================================================
-
-	IFD BARFLY
-	IFND	.passchk
-	DOSCMD	"WDate  >T:date"
-.passchk
-	ENDC
-	ENDC
 
 slv_CurrentDir	dc.b	"data",0
 slv_name	dc.b	"DreamWeb",0
 slv_copy	dc.b	"1993 Emp¡re Software",0
 slv_info	dc.b	"An Adventure by Creative Reality",10
 		dc.b	"by JOTD/Dr.Zarkov/Wepl",10
-		dc.b	"Version OCS 1.1 "
-	IFD BARFLY
-		INCBIN	"T:date"
-	ENDC
+		dc.b	"Version OCS 1.2 "
+		INCBIN	".date"
 		dc.b	0
 	EVEN
 

@@ -1,11 +1,24 @@
-That patch applies to DreamWeb AGA or OCS (c) 1993 Empire Software.
 
-This install has the slave-version 1.1.
-It needs WHDLoad 16.0 or higher in the path (eg in c:).
+ THIS PACKAGE COMES WITH ABSOLUTELY NO WARRANTY OF ANY KIND, EITHER EXPRESS OR
+ IMPLIED, STATUTORY OR OTHERWISE. THE ENTIRE RISK AS TO USE, RESULTS AND
+ PERFORMANCE OF THE PACKAGE IS ASSUMED BY YOU AND IF THE PACKAGE SHOULD PROVE
+ TO BE DEFECTIVE, YOU ASSUME THE ENTIRE COST OF ALL NECESSARY SERVICING,
+ REPAIR OR OTHER REMEDIATION.
+ UNDER NO CIRCUMSTANCES, CAN THE AUTHOR BE HELD RESPONSIBLE FOR ANY DAMAGE
+ CAUSED IN ANY USUAL, SPECIAL, OR ACCIDENTAL WAY, ALSO IF THE OWNER OR A THIRD
+ PARTY HAS BEEN POINTED AT SUCH POSSIBILITIES OF DAMAGE.
 
-Features:  Full load from harddisk with a quit option!
+ This install applies to "DreamWeb" OCS and AGA © 1993-94 Empire Software.
 
-Default quitkey is numerical *. Change it with the QUITKEY-tooltype.
+ This install requires WHDLoad version 16.0 or higher to be in the path. It can
+ be found in the WHDLoad package.
+
+ Supported are the english and german releases of both versions.
+
+ The installed program requires 0.5 MB ChipMem and 0.9 MB OtherMem (OCS version)
+                                1.1 MB ChipMem and 1.0 MB OtherMem (AGA version)
+
+ It can be quit by pressing num '*' (key can be changed with Tooltype "QuitKey=").
 
  The OCS version requires an installed A500 Kickstart 1.3 image.
  The kickstart image must be located in the directory "Devs:Kickstarts" and
@@ -28,10 +41,20 @@ Default quitkey is numerical *. Change it with the QUITKEY-tooltype.
  "kick40068.A4000.RTB" must be installed in the same directory as the kickstart
  image. It can be found in the archive "util/boot/skick346.lha" on aminet.
 
- There are two icons (original icon and coloricon) to select from.
+ If you have problems with this installation please try and get a newer
+ version of this package from the WHDLoad WWW-Page. If that doesn't help try
+ some Tooltypes like NOCACHE, NOAUTOVEC, NOVBRMOVE, NOMMU, PAL or NTSC. If
+ that also fails, please inform the author via the Bug-Report-Form which
+ can be accessed on the WHDLoad WWW-Page.
 
-Thanks to: JF.Fabre for his initial JST loader and WHDLoad slaves!
+ For the full WHDLoad package, other installs and updates refer to:
+	http://www.whdload.de/
+ or	aminet:dev/misc/whdload#?
+ and	aminet:game/patch/
 
+ Source: https://github.com/wepl/winstalls/tree/master/games/DreamWeb
+
+ Thanks to: JF.Fabre for his initial JST loader and WHDLoad slaves!
 
 *** READ THIS *** READ THIS *** READ THIS *** READ THIS *** READ THIS ***
 
@@ -48,13 +71,8 @@ that you will have to use later in the game!  *MAKE SURE* you have them!
 
 Some of the codes you might get again while playing the game.
 
-*** READ THIS *** READ THIS *** READ THIS *** READ THIS *** READ THIS *** 
+*** READ THIS *** READ THIS *** READ THIS *** READ THIS *** READ THIS ***
 
-Disclaimer: Although i try to make my installs as reliable as possible,
-	      you use them wholly on your own risk.
-
- History:
- --------
  version 1.0 (14.04.02) done by Dr.Zarkov:
  - initial release using kickemu/osemu
 
@@ -69,6 +87,7 @@ Disclaimer: Although i try to make my installs as reliable as possible,
  - solution added (thanks LSD)
  - source included
 
-
-
-
+ version 1.2 (29.12.26) done by Wepl:
+ - uses the current kickstart emulation
+ - new install script
+ - source no longer included, see link above

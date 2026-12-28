@@ -2,8 +2,6 @@
 ;  :Modul.	dreamwebaga.asm
 ;  :Contents.	DreamWeb by Empire
 ;  :Author.	Wepl
-;  :Original.
-;  :Version.	$Id: dreamwebaga.asm 1.1 2007/12/04 20:40:33 user Exp $
 ;  :History.	07.11.07 recreated from Dr.Zarkovs install (resourced)
 ;			 obsolete stuff removed, full caches now
 ;			 more fastmem for iocache
@@ -11,14 +9,14 @@
 ;		04.12.07 intack fixed
 ;			 audvol fixed
 ;			 blitwait patched
+;		29.12.26 repo import, uses current kick31.s
 ;  :Requires.	kick31.s
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
-;  :Translator.	BASM 2.16, ASM-One 1.44, Asm-Pro 1.17, PhxAss 4.38
+;  :Translator.	BASM 2.16, vasm
 ;  :To Do.
 ;---------------------------------------------------------------------------*
 
-	INCDIR	Includes:
 	INCLUDE	whdload.i
 	INCLUDE	whdmacros.i
 	INCLUDE	lvo/dos.i
@@ -77,26 +75,17 @@ slv_keyexit	= $5d	;num*
 
 ;============================================================================
 
-	INCLUDE	Sources:whdload/kick31.s
+	INCLUDE	whdload/kick31.s
 
 ;============================================================================
-
-	IFD BARFLY
-	IFND	.passchk
-	DOSCMD	"WDate  >T:date"
-.passchk
-	ENDC
-	ENDC
 
 slv_CurrentDir	dc.b	"data",0
 slv_name	dc.b	"DreamWeb",0
 slv_copy	dc.b	"1994 Emp¡re Software",0
 slv_info	dc.b	"An Adventure by Creative Reality",10
 		dc.b	"by JOTD/Dr.Zarkov/Wepl",10
-		dc.b	"Version AGA 1.1 "
-	IFD BARFLY
-		INCBIN	"T:date"
-	ENDC
+		dc.b	"Version AGA 1.2 "
+		INCBIN	".date"
 		dc.b	0
 	EVEN
 
