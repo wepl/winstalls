@@ -68,6 +68,7 @@ PRC_0DB			= 8
 PRM_CLOCK		= 14318180	;default quartz, Hz
 PRM_CLOCKMIN		= 14310000
 PRM_CLOCKMAX		= 14730000
+PRM_CLOCKMHZ		= 14		;integer part of all valid clocks
 PRM_PLL48		= 196608000	;for 48/32/24/16/12/8 kHz
 PRM_PLL44		= 180633600	;for 44.1/22.05/11.025 kHz
 
@@ -109,7 +110,7 @@ PRST_STOPPED		= 5		;fifo may contain old data, AUX1 is muted,
 		UWORD	prv_framelen		;length of silent frame
 		UWORD	prv_framepos		;position in silent frame
 		STRUCT	prv_mem,(3+1)*4		;memory list for WHDLoad
-		STRUCT	prv_buf,20		;I2C and ENV buffer
+		STRUCT	prv_buf,24		;I2C and ENV buffer
 	;statistics, traced on exit
 		ULONG	prv_plays		;calls of prelude_play
 		ULONG	prv_irqs		;interrupts caused by the card
@@ -332,69 +333,62 @@ preli_fifosize	movem.l	a0/a6,-(a7)
 ; OUT:	-
 ;	d0-d1/a0-a1 destroyed
 
-preli_getclock	movem.l	d2-d5/a6,-(a7)
+preli_getclock	movem.l	d2-d4/a2/a6,-(a7)
+		clr.l	-(a7)			;(A7) = result of StrToLong
 		move.l	#PRM_CLOCK,(prv_clock,a3)
 		move.l	(4),a6
 		lea	(_dosname,pc),a1
-		moveq	#36,d0			;GetVar is V36
+		moveq	#36,d0			;GetVar/StrToLong are V36
 		jsr	(_LVOOpenLibrary,a6)
 		tst.l	d0
 		beq	.end
 		move.l	d0,a6
 		lea	(prelude_envclock,pc),a0
 		move.l	a0,d1
-		lea	(prv_buf,a3),a0
-		move.l	a0,d2
+		lea	(prv_buf,a3),a2		;A2 = string
+		move.l	a2,d2
 		moveq	#16,d3
 		moveq	#0,d4
 		jsr	(_LVOGetVar,a6)
-		move.l	d0,d5
-		move.l	a6,a1
+		tst.l	d0
+		ble	.close
+	;integer part, due to the valid range it must be PRM_CLOCKMHZ
+		move.l	a2,d1
+		move.l	a7,d2
+		jsr	(_LVOStrToLong,a6)
+		moveq	#PRM_CLOCKMHZ,d1
+		cmp.l	(a7),d1
+		bne	.close
+		add.l	d0,a2
+		cmp.b	#".",(a2)+
+		bne	.close
+	;decimals, convert to Hz
+		clr.b	(6,a2)			;more than 6 decimals, ignore them
+		move.l	a2,d1
+		move.l	a7,d2
+		jsr	(_LVOStrToLong,a6)
+		moveq	#6,d3
+		sub.l	d0,d3			;D3 = decimals missing
+		tst.l	d0
+		ble	.close
+		move.l	(a7),d0
+		bra	.scale
+.mul10		add.l	d0,d0
+		move.l	d0,d1
+		lsl.l	#2,d0
+		add.l	d1,d0
+.scale		dbf	d3,.mul10
+		add.l	#PRM_CLOCKMHZ*1000000,d0
+		cmp.l	#PRM_CLOCKMIN,d0
+		blo	.close
+		cmp.l	#PRM_CLOCKMAX,d0
+		bhi	.close
+		move.l	d0,(prv_clock,a3)
+.close		move.l	a6,a1
 		move.l	(4),a6
 		jsr	(_LVOCloseLibrary,a6)
-		tst.l	d5
-		ble	.end
-	;convert to Hz
-		lea	(prv_buf,a3),a0
-		moveq	#0,d0			;D0 = value
-		moveq	#6,d3			;D3 = decimals left
-		moveq	#0,d4			;D4 = point found
-.char		moveq	#0,d1
-		move.b	(a0)+,d1
-		cmp.b	#".",d1
-		bne	.digit
-		tst	d4
-		bne	.scale
-		moveq	#1,d4
-		bra	.char
-.digit		sub.b	#"0",d1
-		cmp.b	#9,d1
-		bhi	.scale
-		tst	d4
-		beq	.add
-		subq	#1,d3
-		bmi	.check			;more than 6 decimals, ignore them
-.add		bsr	.mul10
-		add.l	d1,d0
-		cmp.l	#PRM_CLOCKMAX,d0
-		bls	.char
-		bra	.end			;invalid
-.scale		subq	#1,d3
-		bmi	.check
-		bsr	.mul10
-		cmp.l	#PRM_CLOCKMAX,d0
-		bls	.scale
-		bra	.end			;invalid
-.check		cmp.l	#PRM_CLOCKMIN,d0
-		blo	.end
-		move.l	d0,(prv_clock,a3)
-.end		movem.l	(a7)+,_MOVEMREGS
-		rts
-
-.mul10		add.l	d0,d0
-		move.l	d0,d2
-		lsl.l	#2,d0
-		add.l	d2,d0
+.end		addq.l	#4,a7
+		movem.l	(a7)+,_MOVEMREGS
 		rts
 
 ;----------------------------------------
