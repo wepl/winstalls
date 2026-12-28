@@ -39,12 +39,6 @@
 	IFND EXEC_EXECBASE_I
 	INCLUDE	exec/execbase.i
 	ENDC
-	IFND LIBRARIES_CONFIGVARS_I
-	INCLUDE	libraries/configvars.i
-	ENDC
-	IFND LIBRARIES_EXPANSION_LVO_I
-	INCLUDE	lvo/expansion.i
-	ENDC
 	IFND LVO_DOS_I
 	INCLUDE	lvo/dos.i
 	ENDC
@@ -161,11 +155,21 @@ prelude_driver	dc.l	prelude_name
 
 prelude_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		lea	(_vars,pc),a3		;A3 = vars
-		bsr	preli_findcard
+		move.l	#PRL_MANUFACTURER,d0
+		moveq	#PRL_PRODUCT,d1
+		bsr	_findcard
 		lea	(prelude_trc_nocard,pc),a0
-		tst.l	d0
 		beq	.nohw
 		move.l	d0,(prv_base,a3)
+	;memory list, the whole board
+		lea	(prv_mem,a3),a0
+		move.l	d0,(a0)+		;start
+		add.l	d0,d1
+		subq.l	#1,d1
+		move.l	d1,(a0)+		;end
+		moveq	#WAUDMEM_NCS,d1
+		move.l	d1,(a0)+		;flags
+		clr.l	(a0)
 		move.l	d0,(a7)
 		lea	(prelude_trc_card,pc),a0
 		move.l	a7,a1
@@ -229,45 +233,6 @@ prelude_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 		move.l	d2,a0
 		moveq	#WAUDINIT_ERROR,d0
 .end		movem.l	(a7)+,_MOVEMREGS
-		rts
-
-;----------------------------------------
-; search the board and set the memory list
-; IN:	a3 = APTR vars
-; OUT:	d0 = APTR board address or 0
-;	d1/a0-a1 destroyed
-
-preli_findcard	movem.l	d2/a6,-(a7)
-		moveq	#0,d2
-		move.l	(4),a6
-		lea	(_expname,pc),a1
-		moveq	#0,d0
-		jsr	(_LVOOpenLibrary,a6)
-		tst.l	d0
-		beq	.end
-		move.l	d0,a6
-		sub.l	a0,a0
-		move.l	#PRL_MANUFACTURER,d0
-		moveq	#PRL_PRODUCT,d1
-		jsr	(_LVOFindConfigDev,a6)
-		tst.l	d0
-		beq	.close
-		move.l	d0,a0
-		move.l	(cd_BoardAddr,a0),d2
-		lea	(prv_mem,a3),a1
-		move.l	d2,(a1)+		;start
-		move.l	(cd_BoardSize,a0),d0
-		add.l	d2,d0
-		subq.l	#1,d0
-		move.l	d0,(a1)+		;end
-		moveq	#WAUDMEM_NCS,d0
-		move.l	d0,(a1)+		;flags
-		clr.l	(a1)
-.close		move.l	a6,a1
-		move.l	(4),a6
-		jsr	(_LVOCloseLibrary,a6)
-.end		move.l	d2,d0
-		movem.l	(a7)+,_MOVEMREGS
 		rts
 
 ;----------------------------------------

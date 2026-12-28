@@ -63,12 +63,6 @@
 ; All routines called by WHDLoad modify d0/d1/a0/a1 only. Internal routines
 ; get the variables in a3 and keep all registers unless stated otherwise.
 
-	IFND LIBRARIES_CONFIGVARS_I
-	INCLUDE	libraries/configvars.i
-	ENDC
-	IFND LIBRARIES_EXPANSION_LVO_I
-	INCLUDE	lvo/expansion.i
-	ENDC
 	IFND DOS_DOS_I
 	INCLUDE	dos/dos.i
 	ENDC
@@ -292,40 +286,19 @@ zz9000_init	movem.l	d2-d7/a2-a6,-(a7)
 		move.l	#$7fff,(zv_vol,a3)	;vars are cleared
 
 	;find the board, Zorro III first
-		move.l	a2,a6
-		lea	(_expname,pc),a1
-		moveq	#0,d0
-		jsr	(_LVOOpenLibrary,a6)
-		lea	(zz9000_t_noexp,pc),a0
-		move.l	d0,d6			;D6 = expansion.library
-		beq	.trace
-		move.l	d0,a6
-		sub.l	a0,a0
 		move.l	#ZZ_MANUFACTURER,d0
 		moveq	#ZZ_PRODUCT_Z3,d1
-		jsr	(_LVOFindConfigDev,a6)
-		moveq	#1,d5			;D5 = <>0 Zorro III
-		tst.l	d0
-		bne	.cd
-		sub.l	a0,a0
+		bsr	_findcard
+		bne	.z3
 		move.l	#ZZ_MANUFACTURER,d0
 		moveq	#ZZ_PRODUCT_Z2,d1
-		jsr	(_LVOFindConfigDev,a6)
-		moveq	#0,d5
-.cd		move.l	d0,d2			;D2 = ConfigDev
-		beq	.cdclose
-		move.l	d0,a0
-		move.l	(cd_BoardAddr,a0),(zv_hw,a3)
-		move.l	(cd_BoardSize,a0),(zv_hwsize,a3)
-.cdclose	move.l	d6,a1
-		move.l	a2,a6
-		jsr	(_LVOCloseLibrary,a6)
-		tst.l	d2
+		bsr	_findcard
 		lea	(zz9000_t_nocard,pc),a0
 		beq	.trace
-		tst.l	d5
 		lea	(zz9000_t_z2,pc),a0
-		beq	.trace
+		bra	.trace
+.z3		move.l	d0,(zv_hw,a3)
+		move.l	d1,(zv_hwsize,a3)
 
 	; The card must reach INT2. ENV:ZZ9K_INT2 is a presence flag,
 	; otherwise use int2 = on in ZZ9000.CFG (include/zzcfg_query.h).
@@ -1899,7 +1872,6 @@ zz9000_n_zz9k		dc.b	"zz9k.library",0
 zz9000_n_int2env	dc.b	"ENV:ZZ9K_INT2",0
 zz9000_s_intact		dc.b	"intact",0
 zz9000_s_lost		dc.b	"lost",0
-zz9000_t_noexp		dc.b	"audio: ZZ9000AX: no expansion.library",0
 zz9000_t_nocard		dc.b	"audio: ZZ9000AX: no ZZ9000 found",0
 zz9000_t_z2		dc.b	"audio: ZZ9000AX: Zorro II is not supported",0
 zz9000_t_noint2		dc.b	"audio: ZZ9000AX: INT2 mode is required, set ENV:ZZ9K_INT2 or int2 = on in ZZ9000.CFG",0
