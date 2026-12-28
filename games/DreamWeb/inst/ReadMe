@@ -1,0 +1,74 @@
+That patch applies to DreamWeb AGA or OCS (c) 1993 Empire Software.
+
+This install has the slave-version 1.1.
+It needs WHDLoad 16.0 or higher in the path (eg in c:).
+
+Features:  Full load from harddisk with a quit option!
+
+Default quitkey is numerical *. Change it with the QUITKEY-tooltype.
+
+ The OCS version requires an installed A500 Kickstart 1.3 image.
+ The kickstart image must be located in the directory "Devs:Kickstarts" and
+ must be named "kick34005.A500". The image can be extracted from a A500 with
+ tools like 'GrabKick' or similar which can be found on aminet.
+ If the image is of wrong version or altered in any way WHDLoad will quit with
+ an appropriate message.
+ Additionally the file "kick34005.A500.RTB" must be installed in the same
+ directory as the kickstart image. It can be found in the archive
+ "util/boot/skick346.lha" on aminet.
+
+ The AGA version requires an installed A600/A1200/A4000 Kickstart 3.1 image.
+ The kickstart image must be located in the directory "Devs:Kickstarts" and
+ must be named "kick40063.A600", "kick40068.A1200" or "kick40068.A4000". The
+ image can be extracted from a A600/A1200/A4000 with tools like 'GrabKick' or
+ similar which can be found on aminet.
+ If the image is of wrong version or altered in any way WHDLoad will quit with
+ an appropriate message.
+ Additionally the file "kick40063.A600.RTB", "kick40068.A1200.RTB" or
+ "kick40068.A4000.RTB" must be installed in the same directory as the kickstart
+ image. It can be found in the archive "util/boot/skick346.lha" on aminet.
+
+ There are two icons (original icon and coloricon) to select from.
+
+Thanks to: JF.Fabre for his initial JST loader and WHDLoad slaves!
+
+
+*** READ THIS *** READ THIS *** READ THIS *** READ THIS *** READ THIS ***
+
+Basically there is no Protection, but you need to have few informations
+that you will have to use later in the game!  *MAKE SURE* you have them!
+
+			DOOR CODE - 5106
+			GARBAGE - WEDNESDAY
+			EDENS BIRTHDAY - 17TH FEB.
+			NETWORK PASSWORDS:
+		 LOGON: RYAN     PASSWORD: BLACKDRAGON
+		 LOGON: LOUIS    PASSWORD: HENDRIX
+		 LOGON: BECKETT  PASSWORD: SEPTIMUS
+
+Some of the codes you might get again while playing the game.
+
+*** READ THIS *** READ THIS *** READ THIS *** READ THIS *** READ THIS *** 
+
+Disclaimer: Although i try to make my installs as reliable as possible,
+	      you use them wholly on your own risk.
+
+ History:
+ --------
+ version 1.0 (14.04.02) done by Dr.Zarkov:
+ - initial release using kickemu/osemu
+
+ version 1.1 (06.12.07) done by Wepl:
+ - both slaves completely rewrittem and using kickemu now
+   sound playback fixed (empty dbfs and audvol byte writes)
+   interrupt handling fixed
+   running with full caches enabled now
+   supports german aga version too
+ - new install script
+   please reinstall to get rid of old stuff, copy savegames previously
+ - solution added (thanks LSD)
+ - source included
+
+
+
+
