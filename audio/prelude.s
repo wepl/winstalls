@@ -240,7 +240,7 @@ prelude_init	movem.l	d1-d7/a2-a3/a6,-(a7)	;d1 = stack space for trace args
 preli_findcard	movem.l	d2/a6,-(a7)
 		moveq	#0,d2
 		move.l	(4),a6
-		lea	(prelude_expname,pc),a1
+		lea	(_expname,pc),a1
 		moveq	#0,d0
 		jsr	(_LVOOpenLibrary,a6)
 		tst.l	d0
@@ -370,7 +370,7 @@ preli_fifosize	movem.l	a0/a6,-(a7)
 preli_getclock	movem.l	d2-d5/a6,-(a7)
 		move.l	#PRM_CLOCK,(prv_clock,a3)
 		move.l	(4),a6
-		lea	(prelude_dosname,pc),a1
+		lea	(_dosname,pc),a1
 		moveq	#36,d0			;GetVar is V36
 		jsr	(_LVOOpenLibrary,a6)
 		tst.l	d0
@@ -1211,8 +1211,6 @@ preli_frames
 prelude_name		dc.b	"Prelude/MPEGit",0
 prelude_exts		dc.b	"mp3",0
 			dc.b	0
-prelude_expname		dc.b	"expansion.library",0
-prelude_dosname		dc.b	"dos.library",0
 prelude_mhiname		dc.b	"mhimpegit.library",0
 prelude_envclock	dc.b	"Prelude/MPEGitClock",0
 prelude_trc_nocard	dc.b	"Prelude: no card found",0

@@ -103,6 +103,8 @@ _name		dc.b	"WHDLoad.Audio 1.4 "
 		dc.b	0
 _trc_probe	dc.b	"audio: probing for %s",0
 _trc_nohw	dc.b	"audio: no supported hardware found",0
+_expname	dc.b	"expansion.library",0	;used by multiple drivers
+_dosname	dc.b	"dos.library",0		;used by multiple drivers
 	EVEN
 
 ;============================================================================
