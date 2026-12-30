@@ -11,6 +11,7 @@
 ;		18.12.26 V1.2: A314TD driver added (a314.s, by GT76)
 ;		20.12.26 V1.3: Amiblaster CP driver added (amiblaster.s, by GT76)
 ;		20.12.26 common parts of the VS1063a drivers moved into vs1063a.s
+;		21.12.26 V1.4: Prelude/MPEGit driver added (prelude.s, by GT76)
 ;  :Requires.	WHDLoad 21+
 ;  :Copyright.	Public Domain
 ;  :Language.	68000 Assembler
@@ -25,7 +26,9 @@
 
 	INCDIR	Includes:
 	INCLUDE	exec/types.i
+	INCLUDE	libraries/configvars.i
 	INCLUDE	lvo/exec.i
+	INCLUDE	lvo/expansion.i
 	INCLUDE	whdload.i
 	INCLUDE	whdaudio.i
 
@@ -97,11 +100,13 @@ _base		WAUD_HEADER
 	ENDC
 
 		dc.b	"$VER: "
-_name		dc.b	"WHDLoad.Audio 1.3 "
+_name		dc.b	"WHDLoad.Audio 1.4 "
 	INCBIN	".date"
 		dc.b	0
 _trc_probe	dc.b	"audio: probing for %s",0
 _trc_nohw	dc.b	"audio: no supported hardware found",0
+_expname	dc.b	"expansion.library",0
+_dosname	dc.b	"dos.library",0		;used by multiple drivers
 	EVEN
 
 ;============================================================================
@@ -111,6 +116,7 @@ _drivers	dc.l	amigus_driver
 		dc.l	zz9000_driver
 		dc.l	a314_driver
 		dc.l	amibl_driver
+		dc.l	prelude_driver
 		dc.l	0
 
 ;============================================================================
@@ -169,6 +175,42 @@ _trace		move.l	(_base+waud_trace,pc),-(a7)
 .rts		rts
 
 ;============================================================================
+; search a Zorro board via expansion.library (only during init)
+; IN:	d0 = ULONG manufacturer
+;	d1 = ULONG product
+; OUT:	d0 = APTR  board address or 0 if not found, flags set
+;	d1 = ULONG board size, only valid if found
+;	a0-a1 destroyed
+
+_findcard	movem.l	d2-d4/a6,-(a7)
+		move.l	d0,d2			;D2 = manufacturer
+		move.l	d1,d3			;D3 = product, board size
+		moveq	#0,d4			;D4 = board address
+		move.l	(4),a6
+		lea	(_expname,pc),a1
+		moveq	#0,d0
+		jsr	(_LVOOpenLibrary,a6)
+		tst.l	d0
+		beq	.end
+		move.l	d0,a6
+		sub.l	a0,a0
+		move.l	d2,d0
+		move.l	d3,d1
+		jsr	(_LVOFindConfigDev,a6)
+		tst.l	d0
+		beq	.close
+		move.l	d0,a0
+		move.l	(cd_BoardAddr,a0),d4
+		move.l	(cd_BoardSize,a0),d3
+.close		move.l	a6,a1
+		move.l	(4),a6
+		jsr	(_LVOCloseLibrary,a6)
+.end		move.l	d3,d1
+		move.l	d4,d0
+		movem.l	(a7)+,_MOVEMREGS	;movem keeps the flags
+		rts
+
+;============================================================================
 ; drivers
 
 	INCLUDE	vs1063a.s
@@ -176,6 +218,7 @@ _trace		move.l	(_base+waud_trace,pc),-(a7)
 	INCLUDE	zz9000.s
 	INCLUDE	a314.s
 	INCLUDE	amiblaster.s
+	INCLUDE	prelude.s
 
 ;============================================================================
 ; uninitialized variables, must be at the end
